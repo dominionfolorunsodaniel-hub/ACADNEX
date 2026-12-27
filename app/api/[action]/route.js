@@ -115,11 +115,11 @@ export async function POST(req,{params}){
       const payments=await sql`select id,plan,amount,status,created_at from payments where user_id=${id} order by id desc limit 10`;
       const [user]=await sql`select id,name,role,timetable,hidden from users where id=${id}`;
       const results=await sql`select exam,subject,score,total,created_at from results where user_id=${id} order by id desc limit 20`;
-      const leaders=await sql`select split_part(u.name,' ',1) as name, sum(r.score)::int as points from results r join users u on u.id=r.user_id where r.created_at>now()-interval '7 days' and u.hidden is not true group by u.id order by points desc limit 10`;
+      const leaders=await sql`select split_part(u.name,' ',1) as name, sum(r.score)::int as points from (select user_id,least(sum(score),100) as score from results where created_at>now()-interval '7 days' group by user_id,(created_at at time zone 'Africa/Lagos')::date) r join users u on u.id=r.user_id where u.hidden is not true group by u.id order by points desc limit 10`;
       const strengths=await sql`select subject, round(100.0*sum(score)/nullif(sum(total),0))::int as pct from results where user_id=${id} group by subject order by pct`;
       const tickets=await sql`select id,message,reply from tickets where user_id=${id} order by id desc limit 10`;
       const news=await sql`select id,message from announcements order by id desc limit 3`;
-      const monthly=await sql`select split_part(u.name,' ',1) as name, sum(r.score)::int as points from results r join users u on u.id=r.user_id where r.created_at>now()-interval '30 days' and u.hidden is not true group by u.id order by points desc limit 10`;
+      const monthly=await sql`select split_part(u.name,' ',1) as name, sum(r.score)::int as points from (select user_id,least(sum(score),100) as score from results where created_at>now()-interval '30 days' group by user_id,(created_at at time zone 'Africa/Lagos')::date) r join users u on u.id=r.user_id where u.hidden is not true group by u.id order by points desc limit 10`;
       const days=(await sql`select distinct ((now() at time zone 'Africa/Lagos')::date - (created_at at time zone 'Africa/Lagos')::date) as ago from results where user_id=${id} order by ago`).map(d=>Number(d.ago));
       let streak=0; for(let want=days[0]===1?1:0; days.includes(want); want++)streak++;
       const materials=await sql`select id,subject,title,body from materials order by subject,id limit 200`;
