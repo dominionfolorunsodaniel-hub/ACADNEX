@@ -40,6 +40,7 @@ export async function POST(req,{params}){
       }
       const [u]=await sql`select * from users where username=${em}`;
       if(!u||!await bcrypt.compare(String(b.password||''),u.password))return out({error:'Wrong username or password.'},401);
+      await sql`delete from attempts where email=${em}`;
       await setSession(u.id);return out({ok:1});
     }
     if(action==='send-code'){
@@ -126,8 +127,10 @@ export async function POST(req,{params}){
       const members=seats?await sql`select u.id,u.name,u.username,count(r.id)::int as tests,round(100.0*sum(r.score)/nullif(sum(r.total),0))::int as pct,max(r.created_at) as last from users u left join results r on r.user_id=u.id where u.leader_id=${id} group by u.id order by u.name`:[];
       const assignments=await sql`select id,task,leader_id from assignments where leader_id=${id} or leader_id=${acct.leader_id} order by id desc limit 10`;
       const [daily]=await sql`select question,options,answer,explanation from questions where source='ai' order by md5(id::text||current_date::text) limit 1`;
+      const [stat]=await sql`select coalesce(sum(score),0)::int as xp, coalesce(sum(total) filter (where (created_at at time zone 'Africa/Lagos')::date=(now() at time zone 'Africa/Lagos')::date),0)::int as today from results where user_id=${id}`;
+      const likes=(await sql`select question_id from likes where user_id=${id}`).map(r=>r.question_id);
       const [past]=await sql`select exists(select 1 from questions where source='past') as has`;
-      return out({assignments,daily,hasPast:past.has,trialUntil:acct.trial?acct.trial_until:null,members,joinCode:acct.join_code,leader:acct.leader,leaderId:acct.leader_id,topics,verified:acct.verified,monthly,streak,materials,payments,plan:acct.plan,until:acct.plan_until,tickets,news,user,results,leaders,strengths});
+      return out({xp:stat.xp,today:stat.today,likes,assignments,daily,hasPast:past.has,trialUntil:acct.trial?acct.trial_until:null,members,joinCode:acct.join_code,leader:acct.leader,leaderId:acct.leader_id,topics,verified:acct.verified,monthly,streak,materials,payments,plan:acct.plan,until:acct.plan_until,tickets,news,user,results,leaders,strengths});
     }
     const perTen=subscriber?15:5, siteCap=Number(process.env.AI_DAILY_CAP)||500;
     const useAI=async()=>{
@@ -141,6 +144,7 @@ export async function POST(req,{params}){
     const limit=()=>out({error:`AI limit reached. You get ${quota} a day and ${perTen} every 10 minutes. Try later, or use the practice bank.`},429);
     if(action==='quiz'){
       const exam=clip(b.exam,10), subject=clip(b.subject,40), n=10;
+      if(b.source==='link'){const ids=(Array.isArray(b.ids)?b.ids:[]).map(Number).filter(Number.isInteger).slice(0,40);return out({questions:await sql`select * from questions where id=any(${ids})`})}
       if(b.source==='past')return out({questions:await sql`select * from questions where source='past' and exam=${exam} and subject=${subject} and (${b.year|0}=0 or year=${b.year|0}) order by random() limit ${n}`});
       if(b.source==='fix'){
         const rows=await sql`select q.* from questions q join (select subject,topic from topic_results where user_id=${id} group by subject,topic having sum(score)<0.7*sum(total)) w on w.subject=q.subject and w.topic=q.topic order by random() limit ${n}`;
@@ -188,8 +192,16 @@ export async function POST(req,{params}){
       return out({liked:!d});
     }
     if(action==='result'){
-      await sql`insert into results(user_id,exam,subject,score,total) values(${id},${clip(b.exam,10)},${clip(b.subject,40)},${b.score|0},${b.total|0})`;
-      for(const t of (b.topics||[]).slice(0,100))await sql`insert into topic_results values(${id},${clip(t.subject,40)},${clip(t.topic,60)},${t.score|0},${t.total|0})`;
+      // marked here, so a phone cannot send its own score
+      const picks=new Map((Array.isArray(b.answers)?b.answers:[]).slice(0,180).map(([q,c])=>[Number(q),c]));
+      const ids=[...picks.keys()].filter(Number.isInteger);
+      const rows=await sql`select id,subject,topic,answer from questions where id=any(${ids})`;
+      if(!rows.length)return out({ok:1});
+      const topics={};let score=0;
+      for(const q of rows){const hit=picks.get(q.id)===q.answer?1:0;score+=hit;
+        if(q.topic){const t=topics[q.subject+'|'+q.topic]||={subject:q.subject,topic:q.topic,score:0,total:0};t.total++;t.score+=hit}}
+      await sql`insert into results(user_id,exam,subject,score,total) values(${id},${clip(b.exam,10)},${clip(b.subject,40)},${score},${rows.length})`;
+      for(const t of Object.values(topics))await sql`insert into topic_results values(${id},${t.subject},${t.topic},${t.score},${t.total})`;
       return out({ok:1});
     }
     if(action==='tutor'){
