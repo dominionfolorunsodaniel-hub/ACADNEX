@@ -3,6 +3,7 @@ import {useEffect,useState,useRef} from 'react';
 import {PLANS,BANK} from '../lib/plans';
 import Home from './Home';
 import Icon from './Icon';
+import {Aggregate,TopicMap} from './Tools';
 import Challenge from './Challenge';
 const EXAMS=['JAMB','WAEC','NECO','JUPEB','NABTEB','GCE','IJMB','Post-UTME','BECE','Common Entrance','Direct Entry','Nursing Entrance','Scholarship','SAT','IELTS'];
 const SUBJECTS=['English','Mathematics','Physics','Chemistry','Biology','Economics','Government','Literature','CRS','IRS','Geography','Commerce','Accounting','Agricultural Science','Civic Education','Further Mathematics','General Paper','Verbal Reasoning','Quantitative Reasoning','Basic Science'];
@@ -32,6 +33,14 @@ export default function App(){
   const play=(questions,label)=>{setMock(label);setCur(0);setPicked({});setFlag({});setDone(false);setLeft(questions.length*60);setQs(questions);window.scrollTo(0,0)};
   const accept=()=>run(async()=>{const {questions}=await api('quiz',{source:'link',ids:duel.ids});if(!questions.length)throw new Error('This challenge is no longer available.');play(questions,false);setRival({...duel,key:questions.map(q=>q.id).sort().join()});setF({...f,source:'bank'});localStorage.removeItem('duel');setDuel(null)});
   const idle=!qs.length||paused;
+  const [menu,setMenu]=useState(false),[view,setView]=useState('today');
+  const VIEWS=[['today','Today'],['start','Practise'],['grow','My growth']],touch=useRef(null);
+  const go=t=>{setTab(t);setMenu(false);setMsg('');window.scrollTo(0,0)};
+  const swipeStart=e=>{touch.current=e.target.closest('.tiles,input,textarea,select')?null:[e.touches[0].clientX,e.touches[0].clientY]};
+  const swipeEnd=e=>{if(!touch.current||tab!=='Practice'||!idle)return;const dx=e.changedTouches[0].clientX-touch.current[0],dy=e.changedTouches[0].clientY-touch.current[1];if(Math.abs(dx)<70||Math.abs(dx)<2*Math.abs(dy))return;const i=VIEWS.findIndex(v=>v[0]===view)+(dx<0?1:-1);if(VIEWS[i])setView(VIEWS[i][0])};
+  const examDay=()=>run(async()=>{const list=['English',...others];if(new Set(list).size<4)throw new Error('Pick three different mock subjects below first.');
+    let all=[];for(const subject of list){const {questions}=await api('quiz',{source:'bank',subject});if(!questions.length)throw new Error(`No saved ${subject} questions yet.`);all=all.concat(questions)}
+    setStudy(false);setF({...f,exam:'JAMB'});play(all,'Exam day');});
   const [step,setStep]=useState(0),[theme,setTheme]=useState('');
   useEffect(()=>{try{setTheme(localStorage.getItem('theme')||'');if(!localStorage.getItem('welcomed'))setStep(1)}catch{}},[]);
   useEffect(()=>{if(theme)document.documentElement.dataset.theme=theme},[theme]);
@@ -104,37 +113,40 @@ export default function App(){
       <p role="alert">{msg}</p><p>{['about','privacy','terms','cookies','refunds','disclaimer','copyright'].map(x=><a key={x} href={'/'+x} style={{marginRight:10}}>{x}</a>)}<br/>ACADNEX is independent and not affiliated with WAEC, NECO, JAMB or any examination body.</p>
     </form></Home></main>;
 
-  return <main className={tab==='Practice'&&!idle&&!done?'exam':''}>
-    <header className="top"><img src="/icon.png" alt="ACADNEX"/><span className="streak">🔥 {me.streak} day streak</span><button aria-label="Switch light or dark" onClick={flipTheme}>◐</button></header>
-    <div className="bar">{[['Practice','📝'],['AI tutor','🤖'],['Progress','📈'],['Leaderboard','🏆'],['More','☰']].map(([t,ic])=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>{setTab(t);setMsg('');window.scrollTo(0,0)}}><Icon n={t}/>{t==='Leaderboard'?'Ranks':t}</button>)}</div>
-    {tab==='More'&&<div className="menu">{[['Challenge','⚔️'],['Study','🗂️'],['Notes','📚'],['Group','👥'],['Upgrade','💎'],['Account','👤'],['Support','💬']].map(([t,ic])=><button key={t} onClick={()=>setTab(t)}><Icon n={t}/>{t}</button>)}
-      <button onClick={()=>run(async()=>{await api('logout');localStorage.removeItem('attempt');['pending','me','pack','missed','duel'].forEach(k=>localStorage.removeItem(k));location.reload()})}><Icon n="Out"/>Log out</button></div>}
+  return <main data-view={view} onTouchStart={swipeStart} onTouchEnd={swipeEnd} className={tab==='Practice'&&!idle&&!done?'exam':tab==='Practice'&&idle?'home':''}>
+    <header className="top"><button className="burger" aria-label="Open menu" aria-expanded={menu} onClick={()=>setMenu(true)}><Icon n="More"/></button><img src="/icon.png" alt="ACADNEX"/><span className="streak">🔥 {me.streak} day streak</span><button aria-label="Switch light or dark" onClick={flipTheme}>◐</button></header>
+    {menu&&<div className="shade" onClick={()=>setMenu(false)}/>}
+    <aside className={menu?'side open':'side'}><b>ACADNEX</b>{['Practice','AI tutor','Progress','Leaderboard','Challenge','Study','Notes','Group','Upgrade','Account','Support'].map(t=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>go(t)}><Icon n={t}/>{t==='Practice'?'Home':t}</button>)}
+      <button onClick={()=>run(async()=>{await api('logout');['attempt','pending','me','pack','missed','duel'].forEach(k=>localStorage.removeItem(k));location.reload()})}><Icon n="Out"/>Log out</button></aside>
+    {tab!=='Practice'&&<h2 className="title">{tab}</h2>}
+    {tab==='Practice'&&idle&&<div className="views">{VIEWS.map(([k,t])=><button key={k} aria-pressed={view===k} onClick={()=>setView(k)}>{t}</button>)}</div>}
     {step>0&&me.results.length===0&&idle&&<div className="sheet" role="dialog" aria-label="Set up your study space"><div className="card"><small>Step {step} of 3</small>
       <h2>{['Which exam are you writing?','Which subject first?','What score are you aiming for?'][step-1]}</h2>
       {step===1&&field('exam',EXAMS)}{step===2&&field('subject',SUBJECTS)}{step===3&&<><b>{target}%</b><input type="range" min="40" max="100" step="5" aria-label="Target score" value={target} onChange={e=>setTarget(Number(e.target.value))}/></>}
       <button onClick={finish}>Skip</button> <button className="main" onClick={()=>step<3?setStep(step+1):finish()}>{step<3?'Next':'Start practising'}</button></div></div>}
     {tab==='Practice'&&done&&qs.length>0&&score/qs.length>=0.7&&<div className="confetti" aria-hidden="true">{Array.from({length:36},(_,i)=><i key={i} style={{left:i*37%100+'%',animationDelay:i%9/10+'s',background:['#ffe14d','#1769ff','#ff5a7a','#22b573'][i%4]}}/>)}</div>}
     {msg&&<p role="alert" className="card">{msg}</p>}
-    {me.trialUntil&&me.plan==='free'&&<p className="card">Free trial: mock exams and 10 AI requests a day until {new Date(me.trialUntil).toLocaleDateString()}.</p>}
-    {tab==='Practice'&&idle&&<div className="card hello"><h2>Welcome back, {me.user?.name?.split(' ')[0]} 👋</h2><div className="stats"><span><b>{me.streak}</b>day streak</span><span><b>{me.results.length}</b>recent tests</span><span><b>{me.results.length?Math.round(100*me.results.reduce((n,r)=>n+r.score/(r.total||1),0)/me.results.length)+'%':'–'}</b>average</span></div><small>{PLANS[me.plan].name} plan</small>
+    {me.trialUntil&&me.plan==='free'&&<p data-trial className="card">Free trial: mock exams and 10 AI requests a day until {new Date(me.trialUntil).toLocaleDateString()}.</p>}
+    {tab==='Practice'&&idle&&<div className="card hello today"><h2>Welcome back, {me.user?.name?.split(' ')[0]} 👋</h2><div className="stats"><span><b>{me.streak}</b>day streak</span><span><b>{me.results.length}</b>recent tests</span><span><b>{me.results.length?Math.round(100*me.results.reduce((n,r)=>n+r.score/(r.total||1),0)/me.results.length)+'%':'–'}</b>average</span></div><small>{PLANS[me.plan].name} plan</small>
 </div>}
     {tab==='Practice'&&idle&&<>
+      <button className="main today big" onClick={()=>setView('start')}>Start practising →</button>
       {qs.length>0&&<div className="card act"><b>Continue where you stopped</b><p>{Object.keys(picked).length} of {qs.length} answered</p><button className="main" onClick={()=>setPaused(false)}>Continue test</button></div>}
       {duel&&<div className="card act"><b>⚔️ A friend challenged you</b><p>They scored {duel.score} of {duel.ids.length}. Can you beat it?</p><button className="main" disabled={busy} onClick={accept}>Accept challenge</button></div>}
-      <div className="card goal"><div className="ring" style={{'--p':Math.min(100,(me.today||0)*5)}}><b>{Math.min(me.today||0,20)}/20</b></div><div><b>{(me.today||0)>=20?'Daily goal done 🎉':'Today’s goal'}</b><p>{(me.today||0)>=20?'Come back tomorrow to grow your streak.':`${20-(me.today||0)} questions to go.`}</p></div></div>
-      <div className="card"><b>Level {Math.floor((me.xp||0)/100)+1}</b> <small>{me.xp||0} XP</small><div className="track"><i style={{width:(me.xp||0)%100+'%'}}/></div><small>{100-(me.xp||0)%100} XP to the next level. Each correct answer is 1 XP.</small>
+      <div className="card goal today"><div className="ring" style={{'--p':Math.min(100,(me.today||0)*5)}}><b>{Math.min(me.today||0,20)}/20</b></div><div><b>{(me.today||0)>=20?'Daily goal done 🎉':'Today’s goal'}</b><p>{(me.today||0)>=20?'Come back tomorrow to grow your streak.':`${20-(me.today||0)} questions to go.`}</p></div></div>
+      <div className="card grow"><b>Level {Math.floor((me.xp||0)/100)+1}</b> <small>{me.xp||0} XP</small><div className="track"><i style={{width:(me.xp||0)%100+'%'}}/></div><small>{100-(me.xp||0)%100} XP to the next level. Each correct answer is 1 XP.</small>
         <div className="badges">{[['🎯','First test',me.results.length>0],['🔥','3-day streak',me.streak>=3],['🏆','7-day streak',me.streak>=7],['⭐','Perfect score',me.results.some(r=>r.total>=10&&r.score===r.total)],['🧠','500 XP',me.xp>=500],['👑','2000 XP',me.xp>=2000]].map(([i,n,ok])=><span key={n} className={ok?'':'locked'}><i>{i}</i>{n}</span>)}</div></div>
-      {(()=>{const n=me.results.length,out=n?Math.round(400*me.results.reduce((a,r)=>a+r.score/(r.total||1),0)/n):0;return <div className="board"><div><b>{n?out:'–'}</b><small>/400</small></div><p>{n?'Your recent practice average on the JAMB scale.':'Finish a test to see your score out of 400.'}</p></div>})()}
-      {(()=>{const avg=me.results.length?Math.round(100*me.results.reduce((n,r)=>n+r.score/(r.total||1),0)/me.results.length):0,weak=me.strengths[0]?.subject;return <div className="card"><b>Your target: {target}%</b>
+      {(()=>{const n=me.results.length,out=n?Math.round(400*me.results.reduce((a,r)=>a+r.score/(r.total||1),0)/n):0;return <div className="board grow"><div><b>{n?out:'–'}</b><small>/400</small></div><p>{n?'Your recent practice average on the JAMB scale.':'Finish a test to see your score out of 400.'}</p></div>})()}
+      {(()=>{const avg=me.results.length?Math.round(100*me.results.reduce((n,r)=>n+r.score/(r.total||1),0)/me.results.length):0,weak=me.strengths[0]?.subject;return <div className="card grow"><b>Your target: {target}%</b>
         <input type="range" min="40" max="100" step="5" aria-label="Target score" value={target} onChange={e=>{setTarget(Number(e.target.value));try{localStorage.setItem('target',e.target.value)}catch{}}}/>
         <div className="track"><i style={{width:Math.min(100,100*avg/target)+'%'}}/></div>
         <p>{!me.results.length?'Take one test to see where you stand.':avg>=target?`You’re averaging ${avg}%. Target reached! Raise it? 🚀`:`You’re averaging ${avg}%, ${target-avg} points to go.`}</p>
         {weak&&<button onClick={()=>{setF({...f,subject:weak,source:'bank',topic:''});setMsg(`${weak} selected. Scroll down and tap Start test.`)}}>Practise {weak}, your weakest</button>}</div>})()}
-      <div className="card"><b>📴 Offline practice</b><p>{pack.length?`${pack.length} questions saved on this phone.`:'Save questions now and practise without data.'}</p>
+      <div className="card grow"><b>📴 Offline practice</b><p>{pack.length?`${pack.length} questions saved on this phone.`:'Save questions now and practise without data.'}</p>
         <button disabled={busy} onClick={savePack}>Save {f.subject}</button> {pack.length>0&&<button className="main" onClick={()=>{play([...pack].sort(()=>Math.random()-0.5).slice(0,10),false);setF({...f,source:'bank',subject:'Offline pack'})}}>Practise offline</button>}</div>
       {missed.length>0&&<div className="card act"><b>Revise what you missed</b><p>{missed.length} questions waiting.</p><button onClick={()=>{play(missed.slice(0,10),false);setF({...f,source:'bank'})}}>Revise now</button></div>}
     </>}
-    {tab==='Practice'&&idle&&me.daily&&<details className="card"><summary>Question of the day: {me.daily.question}</summary><p>{me.daily.options.map((o,j)=>'ABCD'[j]+'. '+o).join('\n')}</p><details><summary>Show answer</summary><p>{'ABCD'[me.daily.answer]}. {me.daily.explanation}</p></details></details>}
+    {tab==='Practice'&&idle&&me.daily&&<details className="card today"><summary>Question of the day: {me.daily.question}</summary><p>{me.daily.options.map((o,j)=>'ABCD'[j]+'. '+o).join('\n')}</p><details><summary>Show answer</summary><p>{'ABCD'[me.daily.answer]}. {me.daily.explanation}</p></details></details>}
     {tab==='Practice'&&idle&&me.assignments.filter(a=>a.leader_id!==me.user.id).map(a=><p key={a.id} className="card">Assignment: {a.task}</p>)}
     {me.news.map(n=><p key={n.id} className="card">{n.message}</p>)}
     {me.user?.role==='admin'&&<a href="/admin">Admin dashboard</a>}
@@ -154,9 +166,10 @@ export default function App(){
       <input aria-label="Name" value={profile.name} onChange={edit('name')}/>
       <textarea aria-label="Study timetable" rows="6" placeholder="My timetable, e.g. Monday 5pm: Physics" value={profile.timetable} onChange={edit('timetable')}/>
       <label><input type="checkbox" style={{width:'auto'}} checked={profile.hidden} onChange={e=>setAcc({...acc,hidden:e.target.checked})}/> Hide me from the leaderboard</label>
+      <input aria-label="Your school" maxLength="40" placeholder="Your school’s full name" value={acc.school??me.school??''} onChange={e=>setAcc({...acc,school:e.target.value})}/>
       <label><input type="checkbox" checked={acc.remind??!!me.remind} onChange={e=>setAcc({...acc,remind:e.target.checked})}/> Email me a reminder when I haven’t practised today</label>
       <input type="password" placeholder="Current password" onChange={edit('old')}/><input type="password" placeholder="New password (leave empty to keep)" onChange={edit('password')}/>
-      <button className="main" disabled={busy} onClick={()=>run(async()=>{await api('account',{...profile,old:acc.old,password:acc.password,remind:acc.remind});await load();setMsg('Saved.')})}>Save changes</button></div>}
+      <button className="main" disabled={busy} onClick={()=>run(async()=>{await api('account',{...profile,old:acc.old,password:acc.password,remind:acc.remind,school:acc.school});await load();setMsg('Saved.')})}>Save changes</button></div>}
     {tab==='Group'&&<div className="card"><h2>Family and school groups</h2>
       {PLANS[me.plan].seats?<><p>Join code: <b>{me.joinCode||'none yet'}</b>. Members: {me.members.length} of {PLANS[me.plan].seats}.</p>
         <button onClick={()=>group({do:'code'},'New code created.')}>Create new code</button>
@@ -167,6 +180,7 @@ export default function App(){
       {me.leaderId?<><p>You are in {me.leader}’s group. They can see your name, username, number of tests, average score and last test date.</p><button onClick={()=>group({do:'leave'},'You left the group.')}>Leave group</button></>
       :<><p>Joining lets the group leader see your name, username, number of tests, average score and last test date.</p><input placeholder="Join code" value={join} onChange={e=>setJoin(e.target.value)}/><button onClick={()=>group({do:'join',code:join},'Joined.')}>Join group</button></>}
     </div>}
+    {tab==='Study'&&<><TopicMap topics={me.topics}/><Aggregate/></>}
     {tab==='Study'&&<div className="card"><h2>Your 7-day plan</h2>
       {Array.from({length:7},(_,d)=>{const weak=me.strengths.length?me.strengths.map(s=>s.subject):['English','Mathematics'];return <p key={d}>Day {d+1}: revise {weak[d%weak.length]}, then take one practice test.</p>})}
       <h2>Flashcards</h2><button className="card" style={{width:'100%',minHeight:120}} onClick={()=>setFlip(!flip)}>{CARDS[card][flip?1:0]}</button>
@@ -174,7 +188,7 @@ export default function App(){
     {tab==='Challenge'&&<Challenge api={api}/>}
     {tab==='Support'&&<div className="card"><h2>Contact support</h2><textarea aria-label="Your message" value={help} onChange={e=>setHelp(e.target.value)}/><button className="main" disabled={busy} onClick={()=>send(help)}>Send</button>
       {me.tickets.map(t=><p key={t.id}><b>#{t.id}</b> {t.message}{'\n'}{t.reply?'Reply: '+t.reply:'Waiting for a reply'}</p>)}</div>}
-    {tab==='Practice'&&(idle?<div className="card">
+    {tab==='Practice'&&(idle?<div className="card setup">
       <h2>What are we practising today?</h2>
       <div className="tiles">{[['English','Aa'],['Mathematics','π'],['Physics','⚡'],['Chemistry','⚗️'],['Biology','🧬'],['Economics','📊'],['Government','🏛️'],['Literature','📖']].map(([n,i])=><button key={n} aria-pressed={f.subject===n} onClick={()=>setF({...f,subject:n})}><i>{i}</i>{n}</button>)}</div>
       {field('exam',EXAMS)}{field('subject',SUBJECTS)}
@@ -183,6 +197,7 @@ export default function App(){
       {f.source==='ai'&&<input placeholder="Topic (optional), e.g. Organic chemistry" value={f.topic} onChange={e=>setF({...f,topic:e.target.value})}/>}
       <label><input type="checkbox" style={{width:'auto'}} checked={study} onChange={e=>setStudy(e.target.checked)}/> Study mode: show each answer right away</label><br/>
       <button className="main" disabled={busy} onClick={start}>{busy?'Preparing questions…':'Start test'}</button>
+      <h3>Exam day trainer</h3><p>Strict and timed: no pause, no early answers. Uses your mock subjects below.</p><button className="main" disabled={busy} onClick={examDay}>Start exam day</button>
       <h3>JAMB mini mock</h3><p>English plus three subjects, about 40 AI questions.</p>
       {others.map((s,i)=><select key={i} aria-label={'Mock subject '+(i+2)} value={s} onChange={e=>setOthers(others.map((x,j)=>j===i?e.target.value:x))}>{SUBJECTS.slice(1).map(x=><option key={x}>{x}</option>)}</select>)}
       <button disabled={busy} onClick={startMock}>{busy?'Preparing…':'Start mini mock'}</button>{' '}<button disabled={busy} onClick={full}>Start full mock (180 questions, 2 hours)</button>
@@ -200,12 +215,14 @@ export default function App(){
         {done&&times[i]>0&&<small> · {times[i]} seconds</small>}
         <p><b>{i+1}. {q.question}</b></p>
         {q.options.map((o,j)=><button key={j} disabled={shown(i)} className={'opt '+(picked[i]===j?'picked ':'')+(shown(i)?(j===q.answer?'right':picked[i]===j?'wrong':''):'')} onClick={()=>setPicked({...picked,[i]:j})}><i>{'ABCD'[j]}</i>{o}</button>)}
+        {shown(i)&&picked[i]!==undefined&&picked[i]!==q.answer&&<button className="main" disabled={busy} onClick={()=>ask(`Explain in ${lang} why my answer is wrong and why the marked one is right. Question: ${q.question} I chose: ${q.options[picked[i]]}. Marked answer: ${q.options[q.answer]}`)}>Why did I get it wrong?</button>}
         {shown(i)&&<><p>{q.explanation}</p><button disabled={busy} onClick={()=>ask(`Explain in ${lang} this: ${q.question} Options: ${q.options.join('; ')}. Marked answer: ${q.options[q.answer]}`)}>Ask the tutor</button>{' '}<select aria-label="Explanation language" style={{width:'auto'}} value={lang} onChange={e=>setLang(e.target.value)}>{['English','Pidgin','Yoruba','Hausa','Igbo'].map(x=><option key={x}>{x}</option>)}</select>{' '}</>}
         <button onClick={()=>run(async()=>{const r=await api('like',{q:q.id});setLiked({...liked,[q.id]:r.liked})})}>{liked[q.id]?'Saved':'Save'}</button>{' '}<button onClick={()=>speak(q)}>Read aloud</button>{' '}{!done&&<button onClick={()=>setFlag({...flag,[q.id]:!flag[q.id]})}>{flag[q.id]?'Unflag':'Flag'}</button>}{' '}{' '}<button disabled={busy} onClick={()=>send(`Please check question ${q.id}: ${q.question}`)}>Report question</button>
       </div>)}
       {!done&&<div className="dock"><button disabled={!cur} onClick={()=>setCur(cur-1)}>Previous</button><button className="main" onClick={()=>setSure(true)}>Submit</button><button disabled={cur>=qs.length-1} onClick={()=>setCur(cur+1)}>Next</button></div>}
       {!done&&sure&&<div className="sheet" role="dialog" aria-label="Submit test"><div className="card"><h2>Submit your test?</h2><p>{qs.length-Object.keys(picked).length} unanswered, {qs.filter(q=>flag[q.id]).length} flagged.</p><button onClick={()=>setSure(false)}>Go back</button> <button className="main" onClick={submit}>Yes, submit</button></div></div>}
       {done&&rival&&rival.key===qs.map(q=>q.id).sort().join()&&(()=>{const t=Object.values(times).reduce((a,b)=>a+b,0),d=score-rival.score||(rival.t?rival.t-t:0);return <div className="card hello"><h2>{d>0?'You won the battle! 🏆':d<0?'Your friend won this one':'It’s a draw 🤝'}</h2><p>You: {score} in {t}s. Friend: {rival.score}{rival.t?` in ${rival.t}s`:''}.</p></div>})()}
+      {done&&mock&&<div className="card"><h2>Where your time went</h2>{Object.entries(times).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([i,t])=>qs[i]&&<p key={i}>Question {+i+1} ({qs[i].subject}): {t}s, {picked[i]===qs[i].answer?'correct':'missed'}</p>)}</div>}
       {done&&<button className="main" onClick={card_}>Share my score card</button>}
       {done&&<div className="card act"><h2>{score===qs.length?'Perfect! 🌟':score/qs.length>=0.7?'Strong work 💪':score/qs.length>=0.5?'Good, keep going 👍':'Every miss teaches you something 📘'}</h2>{qs.length<=40&&<a className="cta" target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(`I scored ${score}/${qs.length} on ACADNEX. Beat me: ${location.origin}/?c=${qs.map(q=>q.id).join('.')}&s=${score}&t=${Object.values(times).reduce((a,b)=>a+b,0)}`)}>Challenge a friend</a>}</div>}
       {done&&score<qs.length&&<button onClick={redo}>Redo the ones I failed</button>}{' '}
@@ -217,8 +234,12 @@ export default function App(){
       <div>{['Explain osmosis simply','Quiz me on tenses','Teach me quadratic equations'].map(x=><button key={x} disabled={busy} onClick={()=>ask(x)}>{x}</button>)}</div>
       <form onSubmit={e=>{e.preventDefault();if(text.trim()&&!busy)ask(text)}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Type your question"/><button className="main" disabled={busy}>{busy?'Thinking…':'Ask'}</button></form>
     </div>}
+    {tab==='Leaderboard'&&<p>Scores from real tests appear here. Finish one to join.</p>}
+    {tab==='Leaderboard'&&<div className="card"><h2>School battle this week</h2>{!me.schools?.length&&<p>No school ranked yet. A school appears when 3 of its students score. Add yours under More, then Account.</p>}{me.schools?.map((x,i)=><p key={x.name} className="rank"><span>{['🥇','🥈','🥉'][i]||i+1} {x.name}</span><b>{x.points}</b></p>)}
+      <a className="cta" target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent('Let’s put our school on top of ACADNEX: https://acadnex-indol.vercel.app')}>Invite classmates</a></div>}
     {tab==='Leaderboard'&&<div className="card"><h2>Top points in the last 30 days</h2>{me.monthly.map((l,i)=><p key={i} className="rank"><span>{['🥇','🥈','🥉'][i]||i+1} {l.name}</span><b>{l.points}</b></p>)}<h2>Top points this week</h2>{me.leaders.map((l,i)=><p key={i} className="rank"><span>{['🥇','🥈','🥉'][i]||i+1} {l.name}</span><b>{l.points}</b></p>)}</div>}
-    {tab==='Progress'&&<div className="card"><p>Practice streak: {me.streak} day(s)</p>{me.results.length>0&&<p>Recent average: <b>{Math.round(100*me.results.reduce((a,r)=>a+r.score/(r.total||1),0)/me.results.length)}%</b> over your last {me.results.length} tests</p>}<button onClick={download}>Download report</button>{' '}<a href={'https://wa.me/?text='+encodeURIComponent(`My ACADNEX week:\n${me.results.filter(r=>Date.now()-new Date(r.created_at)<6048e5).map(r=>`${r.subject}: ${r.score}/${r.total}`).join('\n')||'No tests yet'}\nNeeds work: ${me.topics.slice(0,3).map(t=>t.topic).join(', ')||'nothing recorded'}`)} target="_blank" rel="noreferrer">Send weekly report on WhatsApp</a><h2>Weakest topics</h2>{me.topics.map(t=><p key={t.subject+t.topic}>{t.subject}, {t.topic}: {t.pct}%</p>)}<h2>Weakest subjects first</h2>{me.strengths.map(s=><div key={s.subject}>{s.subject}: {s.pct}%<div className="track"><i style={{width:s.pct+'%'}}/></div></div>)}<h2>Your last tests</h2>{!me.results.length&&<p>Finish a test and it shows here.</p>}
+    {tab==='Progress'&&!me.results.length&&<p className="card">No tests yet. Finish one and your progress shows here.</p>}
+    {tab==='Progress'&&<div className={'card'+(me.results.length?'':' blank')}><p>Practice streak: {me.streak} day(s)</p>{me.results.length>0&&<p>Recent average: <b>{Math.round(100*me.results.reduce((a,r)=>a+r.score/(r.total||1),0)/me.results.length)}%</b> over your last {me.results.length} tests</p>}<button onClick={download}>Download report</button>{' '}<a href={'https://wa.me/?text='+encodeURIComponent(`My ACADNEX week:\n${me.results.filter(r=>Date.now()-new Date(r.created_at)<6048e5).map(r=>`${r.subject}: ${r.score}/${r.total}`).join('\n')||'No tests yet'}\nNeeds work: ${me.topics.slice(0,3).map(t=>t.topic).join(', ')||'nothing recorded'}`)} target="_blank" rel="noreferrer">Send weekly report on WhatsApp</a><h2>Weakest topics</h2>{me.topics.slice(0,10).map(t=><p key={t.subject+t.topic}>{t.subject}, {t.topic}: {t.pct}%</p>)}<h2>Weakest subjects first</h2>{me.strengths.map(s=><div key={s.subject}>{s.subject}: {s.pct}%<div className="track"><i style={{width:s.pct+'%'}}/></div></div>)}<h2>Your last tests</h2>{!me.results.length&&<p>Finish a test and it shows here.</p>}
       {me.results.map((r,i)=><p key={i}>{r.exam} {r.subject}: <b>{r.score}/{r.total}</b> on {new Date(r.created_at).toLocaleDateString()}</p>)}</div>}
   </main>;
 }
