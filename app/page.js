@@ -23,7 +23,7 @@ export default function App(){
   const [qs,setQs]=useState([]),[picked,setPicked]=useState({}),[done,setDone]=useState(false),[left,setLeft]=useState(0);
   const [chat,setChat]=useState([]),[text,setText]=useState(''),[busy,setBusy]=useState(false),[msg,setMsg]=useState('');
   const [auth,setAuth]=useState({name:'',email:'',password:''}),[isNew,setNew]=useState(true),[forgot,setForgot]=useState(false),[code,setCode]=useState(''),[liked,setLiked]=useState({});
-  const [others,setOthers]=useState(['Mathematics','Physics','Chemistry']),[mock,setMock]=useState(false),[date,setDate]=useState(''),[cur,setCur]=useState(0),[help,setHelp]=useState(''),[sender,setSender]=useState(''),[plan,setPlan]=useState('starter'),[acc,setAcc]=useState({}),[join,setJoin]=useState('');
+  const [others,setOthers]=useState(['Mathematics','Physics','Chemistry']),[mock,setMock]=useState(false),[date,setDate]=useState(''),[cur,setCur]=useState(0),[help,setHelp]=useState(''),[sender,setSender]=useState(''),[plan,setPlan]=useState(''),[see,setSee]=useState(false),[acc,setAcc]=useState({}),[join,setJoin]=useState('');
   const [paused,setPaused]=useState(false),[missed,setMissed]=useState([]),[duel,setDuel]=useState(null);
   useEffect(()=>{setPaused(false)},[qs]);
   useEffect(()=>{try{setMissed(JSON.parse(localStorage.getItem('missed'))||[]);const p=new URLSearchParams(location.search);if(p.get('c')){localStorage.setItem('duel',JSON.stringify({ids:p.get('c').split('.').map(Number),score:Number(p.get('s'))||0}));history.replaceState(null,'','/')}setDuel(JSON.parse(localStorage.getItem('duel')))}catch{}},[]);
@@ -66,19 +66,21 @@ export default function App(){
   const ask=q=>run(async()=>{const next=[...chat,{role:'user',content:q}];setChat(next);setText('');setTab('AI tutor');let reply;try{({reply}=await api('tutor',{messages:next}))}catch(e){setChat(chat);setText(q);throw e}setChat([...next,{role:'assistant',content:reply}])});
   const field=(k,list)=><select aria-label={k} value={f[k]} onChange={e=>setF({...f,[k]:e.target.value})}>{list.map(x=><option key={x}>{x}</option>)}</select>;
 
-  if(!ready)return <main>Loading…</main>;
-  if(!me)return <main>
-    <Home/>
+  if(!ready)return <main className="splash"><img src="/icon.png" alt=""/><p>Getting your study space ready…</p></main>;
+  if(!me)return <main className="landing">
+    <Home>
     <form id="join" className="card" onSubmit={e=>{e.preventDefault();run(async()=>{await api(forgot?'reset':isNew?'register':'login',{...auth,code});await load()})}}>
-      {(forgot?['username','password']:isNew?['name','username','email','password']:['username','password']).map(k=><input key={k} required placeholder={k[0].toUpperCase()+k.slice(1)} type={k==='email'||k==='password'?k:'text'} value={auth[k]||''} onChange={e=>setAuth({...auth,[k]:e.target.value})}/>)}
+      <h2>{forgot?'Reset your password':isNew?'Create your free account':'Welcome back 👋'}</h2>
+      {!forgot&&<div className="seg">{[[true,'Sign up'],[false,'Log in']].map(([v,t])=><button type="button" key={t} aria-pressed={isNew===v} onClick={()=>{setNew(v);setMsg('')}}>{t}</button>)}</div>}
+      {(forgot?['username','password']:isNew?['name','username','email','password']:['username','password']).map(k=><input key={k} required placeholder={k[0].toUpperCase()+k.slice(1)} type={k==='email'?'email':k==='password'&&!see?'password':'text'} autoCapitalize={k==='name'?'words':'none'} aria-label={k} value={auth[k]||''} onChange={e=>setAuth({...auth,[k]:e.target.value})}/>)}
+      <label className="see"><input type="checkbox" checked={see} onChange={e=>setSee(e.target.checked)}/> Show password</label>
       {forgot&&<><p>Enter your username, tap Send code, check your email (and spam), then type the code and a new password.</p>
       <button type="button" disabled={busy} onClick={()=>run(async()=>{await api('send-code',{username:auth.username});setMsg('If that account exists, a code is on its way.')})}>Send code</button>
       <input required inputMode="numeric" placeholder="6-digit code" value={code} onChange={e=>setCode(e.target.value)}/></>}
-      <button className="main" disabled={busy}>{forgot?'Change password':isNew?'Create account':'Log in'}</button>{' '}
+      <button className="main" disabled={busy}>{busy?'Please wait…':forgot?'Change password':isNew?'Create account':'Log in'}</button>{' '}
       <button type="button" onClick={()=>{setForgot(!forgot);setNew(false)}}>{forgot?'Back to log in':'Forgot password?'}</button>{' '}
-      <button type="button" onClick={()=>{setNew(!isNew);setForgot(false)}}>{isNew?'I have an account':'I’m new here'}</button>
       <p role="alert">{msg}</p><p>{['about','privacy','terms','cookies','refunds','disclaimer','copyright'].map(x=><a key={x} href={'/'+x} style={{marginRight:10}}>{x}</a>)}<br/>ACADNEX is independent and not affiliated with WAEC, NECO, JAMB or any examination body.</p>
-    </form></main>;
+    </form></Home></main>;
 
   return <main>
     <header className="top"><img src="/icon.png" alt="ACADNEX"/><span className="streak">🔥 {me.streak} day streak</span></header>
@@ -103,11 +105,11 @@ export default function App(){
     {me.user?.role==='admin'&&<a href="/admin">Admin dashboard</a>}
     {tab==='Upgrade'&&<div className="card"><h2>Your plan: {PLANS[me.plan].name}</h2>{me.plan!=='free'&&<p>Active until {new Date(me.until).toLocaleDateString()}</p>}
       {Object.entries(PLANS).map(([k,x])=><div className="card" key={k}><b>{x.name}: ₦{x.price.toLocaleString()}</b><p>{x.perks}</p>{x.price>0&&<button className={plan===k?'on':''} onClick={()=>setPlan(k)}>{plan===k?'Selected':'Choose '+x.name}</button>}</div>)}
-      <h3>Pay by bank transfer</h3><p>Send ₦{PLANS[plan].price.toLocaleString()} to {BANK.number}, {BANK.bank}, {BANK.name}. Then enter the sender’s account name below. Your plan starts after we confirm the money.</p>
+      {plan&&<><h3>Pay by bank transfer</h3><p>Send ₦{PLANS[plan].price.toLocaleString()} to {BANK.number}, {BANK.bank}, {BANK.name}. Then enter the sender’s account name below. Your plan starts after we confirm the money.</p>
       <input aria-label="Sender account name" placeholder="Name on the account you paid from" value={sender} onChange={e=>setSender(e.target.value)}/>
       <label>Payment screenshot<input type="file" accept="image/*" onChange={e=>e.target.files[0]&&shrink(e.target.files[0])}/></label>
       {proof&&<img src={proof} alt="Your screenshot" style={{maxWidth:160,display:'block'}}/>}
-      <button className="main" disabled={busy||!proof} onClick={()=>run(async()=>{await api('pay',{plan,sender,proof});setProof('');setSender('');await load();setMsg('Received. Waiting for confirmation.')})}>I have paid</button>
+      <button className="main" disabled={busy||!proof} onClick={()=>run(async()=>{await api('pay',{plan,sender,proof});setProof('');setSender('');await load();setMsg('Received. Waiting for confirmation.')})}>I have paid</button></>}
       {me.payments.map(x=><p key={x.id}>#{x.id} {PLANS[x.plan]?.name}, ₦{x.amount}: {x.status}</p>)}</div>}
     {tab==='Notes'&&<div className="card"><h2>Study notes</h2>{!me.materials.length&&<p>No notes yet. Ask the AI tutor for a summary of any topic.</p>}
       {me.materials.map(m=><details key={m.id}><summary>{m.subject}: {m.title}</summary><p>{m.body.split(/(https:\/\/\S+)/).map((t,i)=>i%2?<a key={i} href={t} target="_blank" rel="noreferrer">{t}</a>:t)}</p></details>)}</div>}
