@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
 import {PLANS,BANK} from '../lib/plans';
 import Home from './Home';
 import Challenge from './Challenge';
@@ -26,11 +26,16 @@ export default function App(){
   const [others,setOthers]=useState(['Mathematics','Physics','Chemistry']),[mock,setMock]=useState(false),[date,setDate]=useState(''),[cur,setCur]=useState(0),[help,setHelp]=useState(''),[sender,setSender]=useState(''),[plan,setPlan]=useState(''),[see,setSee]=useState(false),[acc,setAcc]=useState({}),[join,setJoin]=useState('');
   const [paused,setPaused]=useState(false),[missed,setMissed]=useState([]),[duel,setDuel]=useState(null);
   useEffect(()=>{setPaused(false)},[qs]);
-  useEffect(()=>{try{setMissed(JSON.parse(localStorage.getItem('missed'))||[]);const p=new URLSearchParams(location.search);if(p.get('c')){localStorage.setItem('duel',JSON.stringify({ids:p.get('c').split('.').map(Number),score:Number(p.get('s'))||0}));history.replaceState(null,'','/')}setDuel(JSON.parse(localStorage.getItem('duel')))}catch{}},[]);
+  useEffect(()=>{try{setMissed(JSON.parse(localStorage.getItem('missed'))||[]);const p=new URLSearchParams(location.search);if(p.get('c')){localStorage.setItem('duel',JSON.stringify({ids:p.get('c').split('.').map(Number),score:Number(p.get('s'))||0,t:Number(p.get('t'))||0}));history.replaceState(null,'','/')}setDuel(JSON.parse(localStorage.getItem('duel')))}catch{}},[]);
   const keep=list=>{setMissed(list);try{localStorage.setItem('missed',JSON.stringify(list))}catch{}};
   const play=(questions,label)=>{setMock(label);setCur(0);setPicked({});setFlag({});setDone(false);setLeft(questions.length*60);setQs(questions);window.scrollTo(0,0)};
-  const accept=()=>run(async()=>{const {questions}=await api('quiz',{source:'link',ids:duel.ids});if(!questions.length)throw new Error('This challenge is no longer available.');play(questions,false);setF({...f,source:'bank'});localStorage.removeItem('duel');setDuel(null)});
+  const accept=()=>run(async()=>{const {questions}=await api('quiz',{source:'link',ids:duel.ids});if(!questions.length)throw new Error('This challenge is no longer available.');play(questions,false);setRival({...duel,key:questions.map(q=>q.id).sort().join()});setF({...f,source:'bank'});localStorage.removeItem('duel');setDuel(null)});
   const idle=!qs.length||paused;
+  const [rival,setRival]=useState(null),[pack,setPack]=useState([]);
+  useEffect(()=>{try{setPack(JSON.parse(localStorage.getItem('pack'))||[])}catch{}
+    navigator.serviceWorker?.register('/sw.js').then(()=>navigator.serviceWorker.ready).then(()=>caches.open('acadnex-v1')).then(c=>c.addAll(['/','/icon.png',...performance.getEntriesByType('resource').map(r=>r.name).filter(n=>n.includes('/_next/static/'))])).catch(()=>{})},[]);
+  const savePack=()=>run(async()=>{const {questions}=await api('quiz',{source:'bank',subject:f.subject});if(!questions.length)throw new Error('No saved questions for this subject yet. Try AI practice first.');
+    const next=[...questions,...pack.filter(q=>q.subject!==f.subject)].slice(0,100);localStorage.setItem('pack',JSON.stringify(next));setPack(next);setMsg(f.subject+' saved for offline practice.')});
   const [times,setTimes]=useState({}),[bad,setBad]=useState(false),[target,setTarget]=useState(70);
   useEffect(()=>{setTimes({});setBad(false)},[qs]);
   useEffect(()=>{try{setTarget(Number(localStorage.getItem('target'))||70)}catch{}},[]);
@@ -42,7 +47,7 @@ export default function App(){
   useEffect(()=>{try{if(qs.length&&!done)localStorage.setItem('attempt',JSON.stringify({qs,picked,left,mock,f}));else if(done)localStorage.removeItem('attempt')}catch{}},[qs,picked,left,done]);
   const send=message=>run(async()=>{await api('ticket',{message});setHelp('');await load();setMsg('Sent to support.')});
   useEffect(()=>{try{setDate(localStorage.getItem('examDate')||'')}catch{}},[]);
-  const load=()=>api('me').then(d=>{setMe(d);setLiked(Object.fromEntries((d.likes||[]).map(i=>[i,true])))}).catch(()=>setMe(null)).finally(()=>setReady(true));
+  const load=()=>api('me').then(d=>{setMe(d);setLiked(Object.fromEntries((d.likes||[]).map(i=>[i,true])));try{localStorage.setItem('me',JSON.stringify(d))}catch{}}).catch(e=>{let saved=null;try{if(e.message.startsWith('No internet'))saved=JSON.parse(localStorage.getItem('me'));else localStorage.removeItem('me')}catch{}setMe(saved)}).finally(()=>setReady(true));
   useEffect(()=>{load()},[]);
   const run=async fn=>{setBusy(true);setMsg('');try{await fn()}catch(e){setMsg(e.message)}setBusy(false)};
   const score=qs.filter((q,i)=>picked[i]===q.answer).length;
@@ -59,8 +64,11 @@ export default function App(){
   const shrink=async file=>{try{const img=await createImageBitmap(file),s=Math.min(1,1200/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);setProof(c.toDataURL('image/jpeg',0.7))}catch{setProof('');setMsg('That image could not be read. Use a screenshot.')}};
   const submit=()=>run(async()=>{setDone(true);const body={...f,subject:mock?mock:f.source==='liked'?'Liked questions':f.source==='fix'?'Weak topics':f.subject,score,total:qs.length,topics:topics(),answers:qs.map((q,i)=>[q.id,picked[i]??-1])};
     const ids=new Set(qs.map(q=>q.id));keep([...qs.filter((q,i)=>picked[i]!==q.answer),...missed.filter(q=>!ids.has(q.id))].slice(0,40));
-    try{await api('result',body);await load()}catch{try{localStorage.setItem('pending',JSON.stringify(body));setMsg('Saved on this device. It will upload when you are back online.')}catch{setMsg('Your score could not be saved.')}}});
-  useEffect(()=>{const flush=async()=>{try{const x=localStorage.getItem('pending');if(!x||!me)return;localStorage.removeItem('pending');try{await api('result',JSON.parse(x));load()}catch{localStorage.setItem('pending',x)}}catch{}};flush();window.addEventListener('online',flush);return()=>window.removeEventListener('online',flush)},[!!me]);
+    try{await api('result',body);await load()}catch{try{localStorage.setItem('pending',JSON.stringify([...[].concat(JSON.parse(localStorage.getItem('pending'))||[]),body]));setMsg('Saved on this device. It will upload when you are back online.')}catch{setMsg('Your score could not be saved.')}}});
+  const sending=useRef(false);
+  useEffect(()=>{const flush=async()=>{if(!me||sending.current)return;sending.current=true;try{let list=[].concat(JSON.parse(localStorage.getItem('pending'))||[]);
+      if(list.length){while(list.length){await api('result',list[0]);list=[].concat(JSON.parse(localStorage.getItem('pending'))||[]).slice(1);localStorage.setItem('pending',JSON.stringify(list))}load()}}catch{}sending.current=false};
+    flush();window.addEventListener('online',flush);return()=>window.removeEventListener('online',flush)},[!!me]);
   useEffect(()=>{if(!qs.length||done||paused)return;if(left<=0){submit();return}const t0=Date.now(),t=setTimeout(()=>{const gone=Math.max(1,Math.round((Date.now()-t0)/1000));setTimes(x=>({...x,[cur]:(x[cur]||0)+gone}));setLeft(left-gone)},1000);return()=>clearTimeout(t)},[left,qs,done,paused]);
   const startMock=()=>run(async()=>{const list=['English',...others];if(new Set(list).size<4)throw new Error('Pick three different subjects besides English.');
     let all=[];for(const subject of list){const {questions}=await api('quiz',{exam:'JAMB',subject,source:'ai',mock:true});all=all.concat(questions.map(q=>({...q,subject})))}
@@ -90,7 +98,7 @@ export default function App(){
     <header className="top"><img src="/icon.png" alt="ACADNEX"/><span className="streak">🔥 {me.streak} day streak</span></header>
     <div className="bar">{[['Practice','📝'],['AI tutor','🤖'],['Progress','📈'],['Leaderboard','🏆'],['More','☰']].map(([t,ic])=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>{setTab(t);setMsg('');window.scrollTo(0,0)}}><i>{ic}</i>{t==='Leaderboard'?'Ranks':t}</button>)}</div>
     {tab==='More'&&<div className="menu">{[['Challenge','⚔️'],['Study','🗂️'],['Notes','📚'],['Group','👥'],['Upgrade','💎'],['Account','👤'],['Support','💬']].map(([t,ic])=><button key={t} onClick={()=>setTab(t)}><i>{ic}</i>{t}</button>)}
-      <button onClick={()=>run(async()=>{await api('logout');localStorage.removeItem('attempt');localStorage.removeItem('pending');location.reload()})}><i>🚪</i>Log out</button></div>}
+      <button onClick={()=>run(async()=>{await api('logout');localStorage.removeItem('attempt');['pending','me','pack','missed','duel'].forEach(k=>localStorage.removeItem(k));location.reload()})}><i>🚪</i>Log out</button></div>}
     {msg&&<p role="alert" className="card">{msg}</p>}
     {me.trialUntil&&me.plan==='free'&&<p className="card">Free trial: mock exams and 10 AI requests a day until {new Date(me.trialUntil).toLocaleDateString()}.</p>}
     {tab==='Practice'&&idle&&<div className="card hello"><h2>Welcome back, {me.user?.name?.split(' ')[0]} 👋</h2><div className="stats"><span><b>{me.streak}</b>day streak</span><span><b>{me.results.length}</b>recent tests</span><span><b>{me.results.length?Math.round(100*me.results.reduce((n,r)=>n+r.score/(r.total||1),0)/me.results.length)+'%':'–'}</b>average</span></div><small>{PLANS[me.plan].name} plan</small>
@@ -106,6 +114,8 @@ export default function App(){
         <div className="track"><i style={{width:Math.min(100,100*avg/target)+'%'}}/></div>
         <p>{!me.results.length?'Take one test to see where you stand.':avg>=target?`You’re averaging ${avg}%. Target reached! Raise it? 🚀`:`You’re averaging ${avg}%, ${target-avg} points to go.`}</p>
         {weak&&<button onClick={()=>{setF({...f,subject:weak,source:'bank',topic:''});setMsg(`${weak} selected. Scroll down and tap Start test.`)}}>Practise {weak}, your weakest</button>}</div>})()}
+      <div className="card"><b>📴 Offline practice</b><p>{pack.length?`${pack.length} questions saved on this phone.`:'Save questions now and practise without data.'}</p>
+        <button disabled={busy} onClick={savePack}>Save {f.subject}</button> {pack.length>0&&<button className="main" onClick={()=>{play([...pack].sort(()=>Math.random()-0.5).slice(0,10),false);setF({...f,source:'bank',subject:'Offline pack'})}}>Practise offline</button>}</div>
       {missed.length>0&&<div className="card act"><b>Revise what you missed</b><p>{missed.length} questions waiting.</p><button onClick={()=>{play(missed.slice(0,10),false);setF({...f,source:'bank'})}}>Revise now</button></div>}
     </>}
     {tab==='Practice'&&idle&&me.daily&&<details className="card"><summary>Question of the day: {me.daily.question}</summary><p>{me.daily.options.map((o,j)=>'ABCD'[j]+'. '+o).join('\n')}</p><details><summary>Show answer</summary><p>{'ABCD'[me.daily.answer]}. {me.daily.explanation}</p></details></details>}
@@ -177,7 +187,8 @@ export default function App(){
         <button onClick={()=>run(async()=>{const r=await api('like',{q:q.id});setLiked({...liked,[q.id]:r.liked})})}>{liked[q.id]?'Saved':'Save'}</button>{' '}<button onClick={()=>speak(q)}>Read aloud</button>{' '}{!done&&<button onClick={()=>setFlag({...flag,[q.id]:!flag[q.id]})}>{flag[q.id]?'Unflag':'Flag'}</button>}{' '}{' '}<button disabled={busy} onClick={()=>send(`Please check question ${q.id}: ${q.question}`)}>Report question</button>
       </div>)}
       {!done&&<p><button disabled={!cur} onClick={()=>setCur(cur-1)}>Previous</button> <button disabled={cur>=qs.length-1} onClick={()=>setCur(cur+1)}>Next</button></p>}
-      {done&&<div className="card act"><h2>{score===qs.length?'Perfect! 🌟':score/qs.length>=0.7?'Strong work 💪':score/qs.length>=0.5?'Good, keep going 👍':'Every miss teaches you something 📘'}</h2>{qs.length<=40&&<a className="cta" target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(`I scored ${score}/${qs.length} on ACADNEX. Beat me: ${location.origin}/?c=${qs.map(q=>q.id).join('.')}&s=${score}`)}>Challenge a friend</a>}</div>}
+      {done&&rival&&rival.key===qs.map(q=>q.id).sort().join()&&(()=>{const t=Object.values(times).reduce((a,b)=>a+b,0),d=score-rival.score||(rival.t?rival.t-t:0);return <div className="card hello"><h2>{d>0?'You won the battle! 🏆':d<0?'Your friend won this one':'It’s a draw 🤝'}</h2><p>You: {score} in {t}s. Friend: {rival.score}{rival.t?` in ${rival.t}s`:''}.</p></div>})()}
+      {done&&<div className="card act"><h2>{score===qs.length?'Perfect! 🌟':score/qs.length>=0.7?'Strong work 💪':score/qs.length>=0.5?'Good, keep going 👍':'Every miss teaches you something 📘'}</h2>{qs.length<=40&&<a className="cta" target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(`I scored ${score}/${qs.length} on ACADNEX. Beat me: ${location.origin}/?c=${qs.map(q=>q.id).join('.')}&s=${score}&t=${Object.values(times).reduce((a,b)=>a+b,0)}`)}>Challenge a friend</a>}</div>}
       {done&&score<qs.length&&<button onClick={redo}>Redo the ones I failed</button>}{' '}
       {done?<button className="main" onClick={()=>setQs([])}>New test</button>:<button className="main" onClick={submit}>Submit test</button>}
     </>)}
