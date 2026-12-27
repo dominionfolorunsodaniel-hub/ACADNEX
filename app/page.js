@@ -1,0 +1,159 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {PLANS,BANK} from '../lib/plans';
+import Home from './Home';
+import Challenge from './Challenge';
+const EXAMS=['JAMB','WAEC','NECO','JUPEB','NABTEB','GCE','IJMB','Post-UTME','BECE','Common Entrance','Direct Entry','Nursing Entrance','Scholarship','SAT','IELTS'];
+const SUBJECTS=['English','Mathematics','Physics','Chemistry','Biology','Economics','Government','Literature','CRS','IRS','Geography','Commerce','Accounting','Agricultural Science','Civic Education','Further Mathematics','General Paper','Verbal Reasoning','Quantitative Reasoning','Basic Science'];
+const api=async(a,body={})=>{const r=await fetch('/api/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.error);return d};
+
+function Calculator(){
+  const [v,setV]=useState('');
+  const solve=()=>{try{if(/^[0-9+\-*/.() ]+$/.test(v))setV(String(Number(Function('return ('+v+')')().toFixed(8))))}catch{setV('')}};
+  return <details className="card"><summary>Calculator</summary><input readOnly aria-label="Calculator display" value={v}/>
+    {['7','8','9','/','4','5','6','*','1','2','3','-','0','.','(',')','+'].map(k=><button key={k} onClick={()=>setV(v+k)}>{k}</button>)}
+    <button onClick={solve}>=</button><button onClick={()=>setV('')}>Clear</button></details>;
+}
+
+export default function App(){
+  const [study,setStudy]=useState(false),[flag,setFlag]=useState({}),[card,setCard]=useState(0),[proof,setProof]=useState(''),[task,setTask]=useState(''),[lang,setLang]=useState('English'),[flip,setFlip]=useState(false);
+  const CARDS=[['Speed formula','distance ÷ time'],['Unit of force','newton'],['pH of a neutral solution at 25 °C','7'],['Organelle for photosynthesis','chloroplast'],['Simple interest formula','PRT ÷ 100'],['Law of demand','Other things equal, quantity demanded falls as price rises']];
+  const [me,setMe]=useState(null),[ready,setReady]=useState(false),[tab,setTab]=useState('Practice');
+  const [f,setF]=useState({exam:'JAMB',subject:'English',source:'ai',topic:''});
+  const [qs,setQs]=useState([]),[picked,setPicked]=useState({}),[done,setDone]=useState(false),[left,setLeft]=useState(0);
+  const [chat,setChat]=useState([]),[text,setText]=useState(''),[busy,setBusy]=useState(false),[msg,setMsg]=useState('');
+  const [auth,setAuth]=useState({name:'',email:'',password:''}),[isNew,setNew]=useState(true),[forgot,setForgot]=useState(false),[code,setCode]=useState(''),[liked,setLiked]=useState({});
+  const [others,setOthers]=useState(['Mathematics','Physics','Chemistry']),[mock,setMock]=useState(false),[date,setDate]=useState(''),[cur,setCur]=useState(0),[help,setHelp]=useState(''),[sender,setSender]=useState(''),[plan,setPlan]=useState('starter'),[acc,setAcc]=useState({}),[join,setJoin]=useState('');
+  const group=(body,done)=>run(async()=>{await api('group',body);await load();setMsg(done)});
+  const profile={name:me?.user?.name||'',timetable:me?.user?.timetable||'',hidden:!!me?.user?.hidden,...acc};
+  const edit=k=>e=>setAcc({...acc,[k]:e.target.value});
+  const download=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['Exam,Subject,Score,Total,Date\n'+me.results.map(r=>[r.exam,r.subject,r.score,r.total,r.created_at.slice(0,10)].join(',')).join('\n')],{type:'text/csv'}));a.download='acadnex-report.csv';a.click()};
+  useEffect(()=>{try{const a=JSON.parse(localStorage.getItem('attempt'));if(a){setQs(a.qs);setPicked(a.picked);setLeft(a.left);setMock(a.mock);setF(a.f)}}catch{}},[]);
+  useEffect(()=>{try{if(qs.length&&!done)localStorage.setItem('attempt',JSON.stringify({qs,picked,left,mock,f}));else if(done)localStorage.removeItem('attempt')}catch{}},[qs,picked,left,done]);
+  const send=message=>run(async()=>{await api('ticket',{message});setHelp('');await load();setMsg('Sent to support.')});
+  useEffect(()=>{try{setDate(localStorage.getItem('examDate')||'')}catch{}},[]);
+  const load=()=>api('me').then(setMe).catch(()=>setMe(null)).finally(()=>setReady(true));
+  useEffect(()=>{load()},[]);
+  const run=async fn=>{setBusy(true);setMsg('');try{await fn()}catch(e){setMsg(e.message)}setBusy(false)};
+  const score=qs.filter((q,i)=>picked[i]===q.answer).length;
+  const topics=()=>Object.values(qs.reduce((m,q,i)=>{if(!q.topic)return m;const subject=q.subject||f.subject,k=subject+q.topic;m[k]=m[k]||{subject,topic:q.topic,score:0,total:0};m[k].total++;if(picked[i]===q.answer)m[k].score++;return m},{}));
+  const redo=()=>{setQs(qs.filter((q,i)=>picked[i]!==q.answer));setPicked({});setCur(0);setLeft((qs.length-score)*60);setMock('');setF({...f,source:'bank'});setDone(false)};
+  const full=()=>run(async()=>{const {questions}=await api('full',{others});setF({...f,exam:'JAMB'});setMock('JAMB full mock');setCur(0);setQs(questions);setPicked({});setDone(false);setLeft(7200)});
+  const shown=i=>done||(study&&!mock&&picked[i]!==undefined);
+  const speak=q=>{if(!window.speechSynthesis)return;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(q.question+'. '+q.options.map((o,j)=>'ABCD'[j]+'. '+o).join('. ')))};
+  useEffect(()=>{const key=e=>{if(tab!=='Practice'||done||!qs.length||e.ctrlKey||e.metaKey||e.altKey||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
+    const k=e.key.toLowerCase(),j='abcd'.indexOf(k);
+    if(k.length===1&&j>=0&&!shown(cur))setPicked({...picked,[cur]:j});
+    if(k==='n'&&cur<qs.length-1)setCur(cur+1);if(k==='p'&&cur>0)setCur(cur-1);if(k==='f')setFlag({...flag,[qs[cur].id]:!flag[qs[cur].id]})};
+    window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)});
+  const shrink=async file=>{try{const img=await createImageBitmap(file),s=Math.min(1,1200/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);setProof(c.toDataURL('image/jpeg',0.7))}catch{setProof('');setMsg('That image could not be read. Use a screenshot.')}};
+  const submit=()=>run(async()=>{setDone(true);const body={...f,subject:mock?mock:f.source==='liked'?'Liked questions':f.source==='fix'?'Weak topics':f.subject,score,total:qs.length,topics:topics()};
+    try{await api('result',body);await load()}catch{try{localStorage.setItem('pending',JSON.stringify(body));setMsg('Saved on this device. It will upload when you are back online.')}catch{setMsg('Your score could not be saved.')}}});
+  useEffect(()=>{const flush=async()=>{try{const x=localStorage.getItem('pending');if(!x||!me)return;localStorage.removeItem('pending');try{await api('result',JSON.parse(x));load()}catch{localStorage.setItem('pending',x)}}catch{}};flush();window.addEventListener('online',flush);return()=>window.removeEventListener('online',flush)},[!!me]);
+  useEffect(()=>{if(!qs.length||done)return;if(left<=0){submit();return}const t=setTimeout(()=>setLeft(left-1),1000);return()=>clearTimeout(t)},[left,qs,done]);
+  const startMock=()=>run(async()=>{const list=['English',...others];if(new Set(list).size<4)throw new Error('Pick three different subjects besides English.');
+    let all=[];for(const subject of list){const {questions}=await api('quiz',{exam:'JAMB',subject,source:'ai',mock:true});all=all.concat(questions.map(q=>({...q,subject})))}
+    setF({...f,exam:'JAMB'});setMock('JAMB mini mock');setCur(0);setQs(all);setPicked({});setDone(false);setLeft(all.length*60)});
+  const start=()=>run(async()=>{setMock(false);const {questions}=await api('quiz',f);if(!questions.length)throw new Error('No questions here yet. Try AI practice.');setCur(0);setQs(questions);setPicked({});setDone(false);setLeft(questions.length*60)});
+  const ask=q=>run(async()=>{const next=[...chat,{role:'user',content:q}];setChat(next);setText('');setTab('AI tutor');const {reply}=await api('tutor',{messages:next});setChat([...next,{role:'assistant',content:reply}])});
+  const field=(k,list)=><select aria-label={k} value={f[k]} onChange={e=>setF({...f,[k]:e.target.value})}>{list.map(x=><option key={x}>{x}</option>)}</select>;
+
+  if(!ready)return <main>Loading…</main>;
+  if(!me)return <main>
+    <Home/>
+    <form id="join" className="card" onSubmit={e=>{e.preventDefault();run(async()=>{await api(forgot?'reset':isNew?'register':'login',{...auth,code});await load()})}}>
+      {(forgot?['username','password']:isNew?['name','username','email','password']:['username','password']).map(k=><input key={k} required placeholder={k[0].toUpperCase()+k.slice(1)} type={k==='email'||k==='password'?k:'text'} value={auth[k]||''} onChange={e=>setAuth({...auth,[k]:e.target.value})}/>)}
+      {forgot&&<><p>Enter your username, tap Send code, check your email (and spam), then type the code and a new password.</p>
+      <button type="button" disabled={busy} onClick={()=>run(async()=>{await api('send-code',{username:auth.username});setMsg('If that account exists, a code is on its way.')})}>Send code</button>
+      <input required inputMode="numeric" placeholder="6-digit code" value={code} onChange={e=>setCode(e.target.value)}/></>}
+      <button className="main" disabled={busy}>{forgot?'Change password':isNew?'Create account':'Log in'}</button>{' '}
+      <button type="button" onClick={()=>{setForgot(!forgot);setNew(false)}}>{forgot?'Back to log in':'Forgot password?'}</button>{' '}
+      <button type="button" onClick={()=>{setNew(!isNew);setForgot(false)}}>{isNew?'I have an account':'I’m new here'}</button>
+      <p role="alert">{msg}</p><p>{['about','privacy','terms','cookies','refunds','disclaimer','copyright'].map(x=><a key={x} href={'/'+x} style={{marginRight:10}}>{x}</a>)}<br/>ACADNEX is independent and not affiliated with WAEC, NECO, JAMB or any examination body.</p>
+    </form></main>;
+
+  return <main>
+    <nav><img src="/icon.png" alt="ACADNEX"/>{['Practice','AI tutor','Progress','Leaderboard','Support','Upgrade','Notes','Account','Group','Study','Challenge'].map(t=><button key={t} className={tab===t?'on':''} onClick={()=>setTab(t)}>{t}</button>)}
+      <button onClick={()=>run(async()=>{await api('logout');localStorage.removeItem('attempt');localStorage.removeItem('pending');location.reload()})}>Log out</button></nav>
+    {msg&&<p role="alert" className="card">{msg}</p>}
+    {me.trialUntil&&me.plan==='free'&&<p className="card">Free trial: mock exams and 10 AI requests a day until {new Date(me.trialUntil).toLocaleDateString()}.</p>}
+    {tab==='Practice'&&!qs.length&&<div className="card"><b>Welcome back, {me.user?.name}</b><p>Plan: {PLANS[me.plan].name}. Streak: {me.streak} day(s). Recent tests: {me.results.length}.</p>
+      <p>{[[me.results.length>0,'🏅 First test'],[me.streak>=3,'🔥 3-day streak'],[me.streak>=7,'🏆 7-day streak'],[me.results.some(r=>r.total>=10&&r.score===r.total),'⭐ Perfect score']].filter(x=>x[0]).map(x=>x[1]).join('   ')||'Finish a test to earn your first badge.'}</p></div>}
+    {tab==='Practice'&&!qs.length&&me.daily&&<details className="card"><summary>Question of the day: {me.daily.question}</summary><p>{me.daily.options.map((o,j)=>'ABCD'[j]+'. '+o).join('\n')}</p><details><summary>Show answer</summary><p>{'ABCD'[me.daily.answer]}. {me.daily.explanation}</p></details></details>}
+    {tab==='Practice'&&!qs.length&&me.assignments.filter(a=>a.leader_id!==me.user.id).map(a=><p key={a.id} className="card">Assignment: {a.task}</p>)}
+    {me.news.map(n=><p key={n.id} className="card">{n.message}</p>)}
+    {me.user?.role==='admin'&&<a href="/admin">Admin dashboard</a>}
+    {tab==='Upgrade'&&<div className="card"><h2>Your plan: {PLANS[me.plan].name}</h2>{me.plan!=='free'&&<p>Active until {new Date(me.until).toLocaleDateString()}</p>}
+      {Object.entries(PLANS).map(([k,x])=><div className="card" key={k}><b>{x.name}: ₦{x.price.toLocaleString()}</b><p>{x.perks}</p>{x.price>0&&<button className={plan===k?'on':''} onClick={()=>setPlan(k)}>{plan===k?'Selected':'Choose '+x.name}</button>}</div>)}
+      <h3>Pay by bank transfer</h3><p>Send ₦{PLANS[plan].price.toLocaleString()} to {BANK.number}, {BANK.bank}, {BANK.name}. Then enter the sender’s account name below. Your plan starts after we confirm the money.</p>
+      <input aria-label="Sender account name" placeholder="Name on the account you paid from" value={sender} onChange={e=>setSender(e.target.value)}/>
+      <label>Payment screenshot<input type="file" accept="image/*" onChange={e=>e.target.files[0]&&shrink(e.target.files[0])}/></label>
+      {proof&&<img src={proof} alt="Your screenshot" style={{maxWidth:160,display:'block'}}/>}
+      <button className="main" disabled={busy||!proof} onClick={()=>run(async()=>{await api('pay',{plan,sender,proof});setProof('');setSender('');await load();setMsg('Received. Waiting for confirmation.')})}>I have paid</button>
+      {me.payments.map(x=><p key={x.id}>#{x.id} {PLANS[x.plan]?.name}, ₦{x.amount}: {x.status}</p>)}</div>}
+    {tab==='Notes'&&<div className="card"><h2>Study notes</h2>{!me.materials.length&&<p>No notes yet. Ask the AI tutor for a summary of any topic.</p>}
+      {me.materials.map(m=><details key={m.id}><summary>{m.subject}: {m.title}</summary><p>{m.body.split(/(https:\/\/\S+)/).map((t,i)=>i%2?<a key={i} href={t} target="_blank" rel="noreferrer">{t}</a>:t)}</p></details>)}</div>}
+    {tab==='Account'&&<div className="card"><h2>Account and study plan</h2>
+      {!me.verified&&<div><p>Verify your email to use AI.</p><button disabled={busy} onClick={()=>run(async()=>{await api('verify-send');setMsg('Code sent. Check your email and spam.')})}>Send code</button>
+        <input inputMode="numeric" placeholder="6-digit code" value={code} onChange={e=>setCode(e.target.value)}/><button onClick={()=>run(async()=>{await api('verify',{code});await load();setMsg('Email verified.')})}>Verify</button></div>}
+      <input aria-label="Name" value={profile.name} onChange={edit('name')}/>
+      <textarea aria-label="Study timetable" rows="6" placeholder="My timetable, e.g. Monday 5pm: Physics" value={profile.timetable} onChange={edit('timetable')}/>
+      <label><input type="checkbox" style={{width:'auto'}} checked={profile.hidden} onChange={e=>setAcc({...acc,hidden:e.target.checked})}/> Hide me from the leaderboard</label>
+      <input type="password" placeholder="Current password" onChange={edit('old')}/><input type="password" placeholder="New password (leave empty to keep)" onChange={edit('password')}/>
+      <button className="main" disabled={busy} onClick={()=>run(async()=>{await api('account',{...profile,old:acc.old,password:acc.password});await load();setMsg('Saved.')})}>Save changes</button></div>}
+    {tab==='Group'&&<div className="card"><h2>Family and school groups</h2>
+      {PLANS[me.plan].seats?<><p>Join code: <b>{me.joinCode||'none yet'}</b>. Members: {me.members.length} of {PLANS[me.plan].seats}.</p>
+        <button onClick={()=>group({do:'code'},'New code created.')}>Create new code</button>
+        <input placeholder="New assignment, e.g. Do a Physics test by Friday" value={task} onChange={e=>setTask(e.target.value)}/><button onClick={()=>{group({do:'assign',task},'Assignment sent.');setTask('')}}>Give assignment</button>
+        {me.assignments.filter(a=>a.leader_id===me.user.id).map(a=><p key={a.id}>{a.task} <button onClick={()=>group({do:'unassign',task:a.id},'Removed.')}>Remove</button></p>)}
+        {me.members.map(m=><p key={m.id}>{m.name} ({m.username}): {m.tests} tests, average {m.pct??0}%, last test {m.last?new Date(m.last).toLocaleDateString():'none'} <button onClick={()=>confirm('Remove this member?')&&group({do:'remove',member:m.id},'Removed.')}>Remove</button></p>)}</>
+      :<p>To lead a group, choose Family Pack or School Pack under Upgrade.</p>}
+      {me.leaderId?<><p>You are in {me.leader}’s group. They can see your name, username, number of tests, average score and last test date.</p><button onClick={()=>group({do:'leave'},'You left the group.')}>Leave group</button></>
+      :<><p>Joining lets the group leader see your name, username, number of tests, average score and last test date.</p><input placeholder="Join code" value={join} onChange={e=>setJoin(e.target.value)}/><button onClick={()=>group({do:'join',code:join},'Joined.')}>Join group</button></>}
+    </div>}
+    {tab==='Study'&&<div className="card"><h2>Your 7-day plan</h2>
+      {Array.from({length:7},(_,d)=>{const weak=me.strengths.length?me.strengths.map(s=>s.subject):['English','Mathematics'];return <p key={d}>Day {d+1}: revise {weak[d%weak.length]}, then take one practice test.</p>})}
+      <h2>Flashcards</h2><button className="card" style={{width:'100%',minHeight:120}} onClick={()=>setFlip(!flip)}>{CARDS[card][flip?1:0]}</button>
+      <button onClick={()=>{setCard((card+1)%CARDS.length);setFlip(false)}}>Next card</button></div>}
+    {tab==='Challenge'&&<Challenge api={api}/>}
+    {tab==='Support'&&<div className="card"><h2>Contact support</h2><textarea aria-label="Your message" value={help} onChange={e=>setHelp(e.target.value)}/><button className="main" disabled={busy} onClick={()=>send(help)}>Send</button>
+      {me.tickets.map(t=><p key={t.id}><b>#{t.id}</b> {t.message}{'\n'}{t.reply?'Reply: '+t.reply:'Waiting for a reply'}</p>)}</div>}
+    {tab==='Practice'&&(!qs.length?<div className="card">
+      <h2>Hi {me.user?.name}, what are we practising?</h2>
+      {field('exam',EXAMS)}{field('subject',SUBJECTS)}
+      <select aria-label="source" value={f.source} onChange={e=>setF({...f,source:e.target.value})}><option value="ai">New AI practice questions</option><option value="bank">Practice bank (no AI limit)</option><option value="past" disabled={!me.hasPast}>Past questions{me.hasPast?'':' (coming soon)'}</option><option value="fix">Fix my weak topics</option><option value="liked">My saved questions</option></select>
+      {f.source==='past'&&<input type="number" aria-label="Year" placeholder="Year (optional)" value={f.year||''} onChange={e=>setF({...f,year:e.target.value})}/>}
+      {f.source==='ai'&&<input placeholder="Topic (optional), e.g. Organic chemistry" value={f.topic} onChange={e=>setF({...f,topic:e.target.value})}/>}
+      <label><input type="checkbox" style={{width:'auto'}} checked={study} onChange={e=>setStudy(e.target.checked)}/> Study mode: show each answer right away</label><br/>
+      <button className="main" disabled={busy} onClick={start}>{busy?'Preparing questions…':'Start test'}</button>
+      <h3>JAMB mini mock</h3><p>English plus three subjects, about 40 AI questions.</p>
+      {others.map((s,i)=><select key={i} aria-label={'Mock subject '+(i+2)} value={s} onChange={e=>setOthers(others.map((x,j)=>j===i?e.target.value:x))}>{SUBJECTS.slice(1).map(x=><option key={x}>{x}</option>)}</select>)}
+      <button disabled={busy} onClick={startMock}>{busy?'Preparing…':'Start mini mock'}</button>{' '}<button disabled={busy} onClick={full}>Start full mock (180 questions, 2 hours)</button>
+      <h3>Exam countdown</h3><input type="date" aria-label="Your exam date" value={date} onChange={e=>{setDate(e.target.value);try{localStorage.setItem('examDate',e.target.value)}catch{}}}/>
+      {date&&<p>{Math.max(0,Math.ceil((new Date(date)-Date.now())/864e5))} days to your exam.</p>}
+    </div>:<>
+      <h2>{done?`You scored ${score} of ${qs.length}`:`Time left ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`}</h2>
+      {!done&&<><Calculator/><p>Keys: A to D to answer, N next, P previous, F flag.</p></>}
+      {!done&&<nav aria-label="Questions">{qs.map((q,i)=><button key={q.id} className={i===cur?'on':''} onClick={()=>setCur(i)}>{i+1}{picked[i]!==undefined?' ✓':''}{flag[q.id]?' ⚑':''}</button>)}</nav>}
+      {qs.map((q,i)=>(done||i===cur)&&<div className="card" key={q.id}>
+        <small>{mock?q.subject+': ':''}{q.checked?'Checked by ACADNEX':q.source==='ai'?'AI practice question, check with your textbook':`${q.exam} ${q.year||''} past question`/* uploaded by admin */}</small>
+        <p><b>{i+1}. {q.question}</b></p>
+        {q.options.map((o,j)=><button key={j} disabled={shown(i)} className={'opt '+(picked[i]===j?'picked ':'')+(shown(i)?(j===q.answer?'right':picked[i]===j?'wrong':''):'')} onClick={()=>setPicked({...picked,[i]:j})}><i>{'ABCD'[j]}</i>{o}</button>)}
+        {shown(i)&&<><p>{q.explanation}</p><button disabled={busy} onClick={()=>ask(`Explain in ${lang} this: ${q.question} Options: ${q.options.join('; ')}. Marked answer: ${q.options[q.answer]}`)}>Ask the tutor</button>{' '}<select aria-label="Explanation language" style={{width:'auto'}} value={lang} onChange={e=>setLang(e.target.value)}>{['English','Pidgin','Yoruba','Hausa','Igbo'].map(x=><option key={x}>{x}</option>)}</select>{' '}</>}
+        <button onClick={()=>run(async()=>{const r=await api('like',{q:q.id});setLiked({...liked,[q.id]:r.liked})})}>{liked[q.id]?'Saved':'Save'}</button>{' '}<button onClick={()=>speak(q)}>Read aloud</button>{' '}{!done&&<button onClick={()=>setFlag({...flag,[q.id]:!flag[q.id]})}>{flag[q.id]?'Unflag':'Flag'}</button>}{' '}{' '}<button disabled={busy} onClick={()=>send(`Please check question ${q.id}: ${q.question}`)}>Report question</button>
+      </div>)}
+      {!done&&<p><button disabled={!cur} onClick={()=>setCur(cur-1)}>Previous</button> <button disabled={cur>=qs.length-1} onClick={()=>setCur(cur+1)}>Next</button></p>}
+      {done&&<p><a href={'https://wa.me/?text='+encodeURIComponent(`I scored ${score}/${qs.length} on ACADNEX. Can you beat it?`)}>Share score on WhatsApp</a></p>}
+      {done&&score<qs.length&&<button onClick={redo}>Redo the ones I failed</button>}{' '}
+      {done?<button className="main" onClick={()=>setQs([])}>New test</button>:<button className="main" onClick={submit}>Submit test</button>}
+    </>)}
+    {tab==='AI tutor'&&<div className="card">
+      {!chat.length&&<p>Ask about any topic, for example “Explain osmosis”.</p>}
+      {chat.map((m,i)=><p key={i}><b>{m.role==='user'?'You':'Tutor'}: </b>{m.content}</p>)}
+      <form onSubmit={e=>{e.preventDefault();if(text.trim()&&!busy)ask(text)}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Type your question"/><button className="main" disabled={busy}>{busy?'Thinking…':'Ask'}</button></form>
+    </div>}
+    {tab==='Leaderboard'&&<div className="card"><h2>Top points in the last 30 days</h2>{me.monthly.map((l,i)=><p key={i}>{i+1}. {l.name}: <b>{l.points}</b></p>)}<h2>Top points this week</h2>{me.leaders.map((l,i)=><p key={i}>{i+1}. {l.name}: <b>{l.points}</b></p>)}</div>}
+    {tab==='Progress'&&<div className="card"><p>Practice streak: {me.streak} day(s)</p>{me.results.length>0&&<p>Recent average: <b>{Math.round(100*me.results.reduce((a,r)=>a+r.score/(r.total||1),0)/me.results.length)}%</b> over your last {me.results.length} tests</p>}<button onClick={download}>Download report</button>{' '}<a href={'https://wa.me/?text='+encodeURIComponent(`My ACADNEX week:\n${me.results.filter(r=>Date.now()-new Date(r.created_at)<6048e5).map(r=>`${r.subject}: ${r.score}/${r.total}`).join('\n')||'No tests yet'}\nNeeds work: ${me.topics.slice(0,3).map(t=>t.topic).join(', ')||'nothing recorded'}`)} target="_blank" rel="noreferrer">Send weekly report on WhatsApp</a><h2>Weakest topics</h2>{me.topics.map(t=><p key={t.subject+t.topic}>{t.subject}, {t.topic}: {t.pct}%</p>)}<h2>Weakest subjects first</h2>{me.strengths.map(s=><p key={s.subject}>{s.subject}: {s.pct}%</p>)}<h2>Your last tests</h2>{!me.results.length&&<p>Finish a test and it shows here.</p>}
+      {me.results.map((r,i)=><p key={i}>{r.exam} {r.subject}: <b>{r.score}/{r.total}</b> on {new Date(r.created_at).toLocaleDateString()}</p>)}</div>}
+  </main>;
+}

@@ -1,0 +1,26 @@
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap');
+:root{--ink:#0b1f4d;--bg:#fff;--card:#fff;--line:#d5def5;--pink:#1769ff;--green:#0b7a4b}
+@media(prefers-color-scheme:dark){:root{--ink:#e8edff;--bg:#0e1630;--card:#17213f;--line:#34416b;--pink:#6b9fff;--green:#4fd69c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:20px}h1{font-size:clamp(2.2rem,8vw,3.6rem);line-height:1.02;margin:24px 0 12px}
+nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav b{margin-right:auto;font-size:1.3rem;color:var(--pink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:16px 0}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+input,select,textarea{width:100%;margin:5px 0}button{cursor:pointer;font-weight:600}
+.main,.on{background:var(--ink);color:var(--bg)}h1{border-bottom:6px solid #f5b82e;padding-bottom:12px}
+.opt{display:flex;gap:12px;width:100%;text-align:left;margin:8px 0;font-weight:400}
+.opt i{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--pink);display:grid;place-items:center;font:600 13px system-ui}
+.picked i{background:var(--ink);border-color:var(--ink);color:var(--bg)}.right{border:2px solid var(--green)}.wrong{border:2px solid var(--pink)}
+p{white-space:pre-wrap}:focus-visible{outline:3px solid var(--pink)}
+body{background:linear-gradient(180deg,rgba(23,105,255,.09),transparent 360px) var(--bg)}
+nav:not([aria-label]){position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:2}
+button{border-radius:999px;transition:transform .1s}button:active{transform:scale(.97)}.opt{border-radius:14px}
+.card{border-radius:18px;box-shadow:0 8px 24px rgba(11,31,77,.07)}
+footer{max-width:720px;margin:auto;padding:20px;text-align:center}
+.chat{display:inline-block;margin:6px;padding:12px 20px;border-radius:999px;color:#fff;text-decoration:none;font-weight:600}.wa{background:#0b7a4b}.tg{background:#1769ff}
+.logo{width:100%;max-width:520px;background:#fff;border-radius:12px;display:block;margin:auto}
+.hero{display:flex;gap:16px;align-items:center;background:#0b1f4d;color:#fff;border-radius:24px;padding:20px 20px 0;overflow:hidden;margin:20px 0}
+.hero>div{flex:1;padding-bottom:20px}.hero h1{font-size:clamp(1.6rem,5vw,2.6rem)}.hero img{width:40%;align-self:flex-end}
+.cta{display:inline-block;background:#f5b82e;color:#0b1f4d;font-weight:800;padding:12px 20px;border-radius:999px;text-decoration:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.grid .card{margin:0}
+nav img{width:44px;height:44px;border-radius:10px;margin-right:auto}
