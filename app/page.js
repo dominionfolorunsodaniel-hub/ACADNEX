@@ -5,12 +5,12 @@ import Home from './Home';
 import Challenge from './Challenge';
 const EXAMS=['JAMB','WAEC','NECO','JUPEB','NABTEB','GCE','IJMB','Post-UTME','BECE','Common Entrance','Direct Entry','Nursing Entrance','Scholarship','SAT','IELTS'];
 const SUBJECTS=['English','Mathematics','Physics','Chemistry','Biology','Economics','Government','Literature','CRS','IRS','Geography','Commerce','Accounting','Agricultural Science','Civic Education','Further Mathematics','General Paper','Verbal Reasoning','Quantitative Reasoning','Basic Science'];
-const api=async(a,body={})=>{const r=await fetch('/api/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.error);return d};
+const api=async(a,body={})=>{let r;try{r=await fetch('/api/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch{throw new Error('No internet. Check your connection and try again.')}const d=await r.json().catch(()=>({error:'The server took too long. Try again.'}));if(!r.ok)throw new Error(d.error);return d};
 
 function Calculator(){
   const [v,setV]=useState('');
   const solve=()=>{try{if(/^[0-9+\-*/.() ]+$/.test(v))setV(String(Number(Function('return ('+v+')')().toFixed(8))))}catch{setV('')}};
-  return <details className="card"><summary>Calculator</summary><input readOnly aria-label="Calculator display" value={v}/>
+  return <details className="card calc"><summary>Calculator</summary><input readOnly aria-label="Calculator display" value={v}/>
     {['7','8','9','/','4','5','6','*','1','2','3','-','0','.','(',')','+'].map(k=><button key={k} onClick={()=>setV(v+k)}>{k}</button>)}
     <button onClick={solve}>=</button><button onClick={()=>setV('')}>Clear</button></details>;
 }
@@ -24,6 +24,13 @@ export default function App(){
   const [chat,setChat]=useState([]),[text,setText]=useState(''),[busy,setBusy]=useState(false),[msg,setMsg]=useState('');
   const [auth,setAuth]=useState({name:'',email:'',password:''}),[isNew,setNew]=useState(true),[forgot,setForgot]=useState(false),[code,setCode]=useState(''),[liked,setLiked]=useState({});
   const [others,setOthers]=useState(['Mathematics','Physics','Chemistry']),[mock,setMock]=useState(false),[date,setDate]=useState(''),[cur,setCur]=useState(0),[help,setHelp]=useState(''),[sender,setSender]=useState(''),[plan,setPlan]=useState('starter'),[acc,setAcc]=useState({}),[join,setJoin]=useState('');
+  const [paused,setPaused]=useState(false),[missed,setMissed]=useState([]),[duel,setDuel]=useState(null);
+  useEffect(()=>{setPaused(false)},[qs]);
+  useEffect(()=>{try{setMissed(JSON.parse(localStorage.getItem('missed'))||[]);const p=new URLSearchParams(location.search);if(p.get('c')){localStorage.setItem('duel',JSON.stringify({ids:p.get('c').split('.').map(Number),score:Number(p.get('s'))||0}));history.replaceState(null,'','/')}setDuel(JSON.parse(localStorage.getItem('duel')))}catch{}},[]);
+  const keep=list=>{setMissed(list);try{localStorage.setItem('missed',JSON.stringify(list))}catch{}};
+  const play=(questions,label)=>{setMock(label);setCur(0);setPicked({});setFlag({});setDone(false);setLeft(questions.length*60);setQs(questions);window.scrollTo(0,0)};
+  const accept=()=>run(async()=>{const {questions}=await api('quiz',{source:'link',ids:duel.ids});if(!questions.length)throw new Error('This challenge is no longer available.');play(questions,false);setF({...f,source:'bank'});localStorage.removeItem('duel');setDuel(null)});
+  const idle=!qs.length||paused;
   const group=(body,done)=>run(async()=>{await api('group',body);await load();setMsg(done)});
   const profile={name:me?.user?.name||'',timetable:me?.user?.timetable||'',hidden:!!me?.user?.hidden,...acc};
   const edit=k=>e=>setAcc({...acc,[k]:e.target.value});
@@ -32,30 +39,31 @@ export default function App(){
   useEffect(()=>{try{if(qs.length&&!done)localStorage.setItem('attempt',JSON.stringify({qs,picked,left,mock,f}));else if(done)localStorage.removeItem('attempt')}catch{}},[qs,picked,left,done]);
   const send=message=>run(async()=>{await api('ticket',{message});setHelp('');await load();setMsg('Sent to support.')});
   useEffect(()=>{try{setDate(localStorage.getItem('examDate')||'')}catch{}},[]);
-  const load=()=>api('me').then(setMe).catch(()=>setMe(null)).finally(()=>setReady(true));
+  const load=()=>api('me').then(d=>{setMe(d);setLiked(Object.fromEntries((d.likes||[]).map(i=>[i,true])))}).catch(()=>setMe(null)).finally(()=>setReady(true));
   useEffect(()=>{load()},[]);
   const run=async fn=>{setBusy(true);setMsg('');try{await fn()}catch(e){setMsg(e.message)}setBusy(false)};
   const score=qs.filter((q,i)=>picked[i]===q.answer).length;
   const topics=()=>Object.values(qs.reduce((m,q,i)=>{if(!q.topic)return m;const subject=q.subject||f.subject,k=subject+q.topic;m[k]=m[k]||{subject,topic:q.topic,score:0,total:0};m[k].total++;if(picked[i]===q.answer)m[k].score++;return m},{}));
   const redo=()=>{setQs(qs.filter((q,i)=>picked[i]!==q.answer));setPicked({});setCur(0);setLeft((qs.length-score)*60);setMock('');setF({...f,source:'bank'});setDone(false)};
-  const full=()=>run(async()=>{const {questions}=await api('full',{others});setF({...f,exam:'JAMB'});setMock('JAMB full mock');setCur(0);setQs(questions);setPicked({});setDone(false);setLeft(7200)});
+  const full=()=>run(async()=>{if(new Set(others).size<3)throw new Error('Pick three different subjects besides English.');const {questions}=await api('full',{others});setF({...f,exam:'JAMB'});setMock('JAMB full mock');setCur(0);setQs(questions);setPicked({});setDone(false);setLeft(7200)});
   const shown=i=>done||(study&&!mock&&picked[i]!==undefined);
   const speak=q=>{if(!window.speechSynthesis)return;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(q.question+'. '+q.options.map((o,j)=>'ABCD'[j]+'. '+o).join('. ')))};
-  useEffect(()=>{const key=e=>{if(tab!=='Practice'||done||!qs.length||e.ctrlKey||e.metaKey||e.altKey||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
+  useEffect(()=>{const key=e=>{if(tab!=='Practice'||done||idle||e.ctrlKey||e.metaKey||e.altKey||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
     const k=e.key.toLowerCase(),j='abcd'.indexOf(k);
     if(k.length===1&&j>=0&&!shown(cur))setPicked({...picked,[cur]:j});
     if(k==='n'&&cur<qs.length-1)setCur(cur+1);if(k==='p'&&cur>0)setCur(cur-1);if(k==='f')setFlag({...flag,[qs[cur].id]:!flag[qs[cur].id]})};
     window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)});
   const shrink=async file=>{try{const img=await createImageBitmap(file),s=Math.min(1,1200/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);setProof(c.toDataURL('image/jpeg',0.7))}catch{setProof('');setMsg('That image could not be read. Use a screenshot.')}};
-  const submit=()=>run(async()=>{setDone(true);const body={...f,subject:mock?mock:f.source==='liked'?'Liked questions':f.source==='fix'?'Weak topics':f.subject,score,total:qs.length,topics:topics()};
+  const submit=()=>run(async()=>{setDone(true);const body={...f,subject:mock?mock:f.source==='liked'?'Liked questions':f.source==='fix'?'Weak topics':f.subject,score,total:qs.length,topics:topics(),answers:qs.map((q,i)=>[q.id,picked[i]??-1])};
+    const ids=new Set(qs.map(q=>q.id));keep([...qs.filter((q,i)=>picked[i]!==q.answer),...missed.filter(q=>!ids.has(q.id))].slice(0,40));
     try{await api('result',body);await load()}catch{try{localStorage.setItem('pending',JSON.stringify(body));setMsg('Saved on this device. It will upload when you are back online.')}catch{setMsg('Your score could not be saved.')}}});
   useEffect(()=>{const flush=async()=>{try{const x=localStorage.getItem('pending');if(!x||!me)return;localStorage.removeItem('pending');try{await api('result',JSON.parse(x));load()}catch{localStorage.setItem('pending',x)}}catch{}};flush();window.addEventListener('online',flush);return()=>window.removeEventListener('online',flush)},[!!me]);
-  useEffect(()=>{if(!qs.length||done)return;if(left<=0){submit();return}const t=setTimeout(()=>setLeft(left-1),1000);return()=>clearTimeout(t)},[left,qs,done]);
+  useEffect(()=>{if(!qs.length||done||paused)return;if(left<=0){submit();return}const t0=Date.now(),t=setTimeout(()=>setLeft(left-Math.max(1,Math.round((Date.now()-t0)/1000))),1000);return()=>clearTimeout(t)},[left,qs,done,paused]);
   const startMock=()=>run(async()=>{const list=['English',...others];if(new Set(list).size<4)throw new Error('Pick three different subjects besides English.');
     let all=[];for(const subject of list){const {questions}=await api('quiz',{exam:'JAMB',subject,source:'ai',mock:true});all=all.concat(questions.map(q=>({...q,subject})))}
     setF({...f,exam:'JAMB'});setMock('JAMB mini mock');setCur(0);setQs(all);setPicked({});setDone(false);setLeft(all.length*60)});
   const start=()=>run(async()=>{setMock(false);const {questions}=await api('quiz',f);if(!questions.length)throw new Error('No questions here yet. Try AI practice.');setCur(0);setQs(questions);setPicked({});setDone(false);setLeft(questions.length*60)});
-  const ask=q=>run(async()=>{const next=[...chat,{role:'user',content:q}];setChat(next);setText('');setTab('AI tutor');const {reply}=await api('tutor',{messages:next});setChat([...next,{role:'assistant',content:reply}])});
+  const ask=q=>run(async()=>{const next=[...chat,{role:'user',content:q}];setChat(next);setText('');setTab('AI tutor');let reply;try{({reply}=await api('tutor',{messages:next}))}catch(e){setChat(chat);setText(q);throw e}setChat([...next,{role:'assistant',content:reply}])});
   const field=(k,list)=><select aria-label={k} value={f[k]} onChange={e=>setF({...f,[k]:e.target.value})}>{list.map(x=><option key={x}>{x}</option>)}</select>;
 
   if(!ready)return <main>Loading…</main>;
@@ -73,14 +81,24 @@ export default function App(){
     </form></main>;
 
   return <main>
-    <nav><img src="/icon.png" alt="ACADNEX"/>{['Practice','AI tutor','Progress','Leaderboard','Support','Upgrade','Notes','Account','Group','Study','Challenge'].map(t=><button key={t} className={tab===t?'on':''} onClick={()=>setTab(t)}>{t}</button>)}
-      <button onClick={()=>run(async()=>{await api('logout');localStorage.removeItem('attempt');localStorage.removeItem('pending');location.reload()})}>Log out</button></nav>
+    <header className="top"><img src="/icon.png" alt="ACADNEX"/><span className="streak">🔥 {me.streak} day streak</span></header>
+    <div className="bar">{[['Practice','📝'],['AI tutor','🤖'],['Progress','📈'],['Leaderboard','🏆'],['More','☰']].map(([t,ic])=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>{setTab(t);setMsg('');window.scrollTo(0,0)}}><i>{ic}</i>{t==='Leaderboard'?'Ranks':t}</button>)}</div>
+    {tab==='More'&&<div className="menu">{[['Challenge','⚔️'],['Study','🗂️'],['Notes','📚'],['Group','👥'],['Upgrade','💎'],['Account','👤'],['Support','💬']].map(([t,ic])=><button key={t} onClick={()=>setTab(t)}><i>{ic}</i>{t}</button>)}
+      <button onClick={()=>run(async()=>{await api('logout');localStorage.removeItem('attempt');localStorage.removeItem('pending');location.reload()})}><i>🚪</i>Log out</button></div>}
     {msg&&<p role="alert" className="card">{msg}</p>}
     {me.trialUntil&&me.plan==='free'&&<p className="card">Free trial: mock exams and 10 AI requests a day until {new Date(me.trialUntil).toLocaleDateString()}.</p>}
-    {tab==='Practice'&&!qs.length&&<div className="card"><b>Welcome back, {me.user?.name}</b><p>Plan: {PLANS[me.plan].name}. Streak: {me.streak} day(s). Recent tests: {me.results.length}.</p>
-      <p>{[[me.results.length>0,'🏅 First test'],[me.streak>=3,'🔥 3-day streak'],[me.streak>=7,'🏆 7-day streak'],[me.results.some(r=>r.total>=10&&r.score===r.total),'⭐ Perfect score']].filter(x=>x[0]).map(x=>x[1]).join('   ')||'Finish a test to earn your first badge.'}</p></div>}
-    {tab==='Practice'&&!qs.length&&me.daily&&<details className="card"><summary>Question of the day: {me.daily.question}</summary><p>{me.daily.options.map((o,j)=>'ABCD'[j]+'. '+o).join('\n')}</p><details><summary>Show answer</summary><p>{'ABCD'[me.daily.answer]}. {me.daily.explanation}</p></details></details>}
-    {tab==='Practice'&&!qs.length&&me.assignments.filter(a=>a.leader_id!==me.user.id).map(a=><p key={a.id} className="card">Assignment: {a.task}</p>)}
+    {tab==='Practice'&&idle&&<div className="card hello"><h2>Welcome back, {me.user?.name?.split(' ')[0]} 👋</h2><div className="stats"><span><b>{me.streak}</b>day streak</span><span><b>{me.results.length}</b>recent tests</span><span><b>{me.results.length?Math.round(100*me.results.reduce((n,r)=>n+r.score/(r.total||1),0)/me.results.length)+'%':'–'}</b>average</span></div><small>{PLANS[me.plan].name} plan</small>
+</div>}
+    {tab==='Practice'&&idle&&<>
+      {qs.length>0&&<div className="card act"><b>Continue where you stopped</b><p>{Object.keys(picked).length} of {qs.length} answered</p><button className="main" onClick={()=>setPaused(false)}>Continue test</button></div>}
+      {duel&&<div className="card act"><b>⚔️ A friend challenged you</b><p>They scored {duel.score} of {duel.ids.length}. Can you beat it?</p><button className="main" disabled={busy} onClick={accept}>Accept challenge</button></div>}
+      <div className="card goal"><div className="ring" style={{'--p':Math.min(100,(me.today||0)*5)}}><b>{Math.min(me.today||0,20)}/20</b></div><div><b>{(me.today||0)>=20?'Daily goal done 🎉':'Today’s goal'}</b><p>{(me.today||0)>=20?'Come back tomorrow to grow your streak.':`${20-(me.today||0)} questions to go.`}</p></div></div>
+      <div className="card"><b>Level {Math.floor((me.xp||0)/100)+1}</b> <small>{me.xp||0} XP</small><div className="track"><i style={{width:(me.xp||0)%100+'%'}}/></div><small>{100-(me.xp||0)%100} XP to the next level. Each correct answer is 1 XP.</small>
+        <div className="badges">{[['🎯','First test',me.results.length>0],['🔥','3-day streak',me.streak>=3],['🏆','7-day streak',me.streak>=7],['⭐','Perfect score',me.results.some(r=>r.total>=10&&r.score===r.total)],['🧠','500 XP',me.xp>=500],['👑','2000 XP',me.xp>=2000]].map(([i,n,ok])=><span key={n} className={ok?'':'locked'}><i>{i}</i>{n}</span>)}</div></div>
+      {missed.length>0&&<div className="card act"><b>Revise what you missed</b><p>{missed.length} questions waiting.</p><button onClick={()=>{play(missed.slice(0,10),false);setF({...f,source:'bank'})}}>Revise now</button></div>}
+    </>}
+    {tab==='Practice'&&idle&&me.daily&&<details className="card"><summary>Question of the day: {me.daily.question}</summary><p>{me.daily.options.map((o,j)=>'ABCD'[j]+'. '+o).join('\n')}</p><details><summary>Show answer</summary><p>{'ABCD'[me.daily.answer]}. {me.daily.explanation}</p></details></details>}
+    {tab==='Practice'&&idle&&me.assignments.filter(a=>a.leader_id!==me.user.id).map(a=><p key={a.id} className="card">Assignment: {a.task}</p>)}
     {me.news.map(n=><p key={n.id} className="card">{n.message}</p>)}
     {me.user?.role==='admin'&&<a href="/admin">Admin dashboard</a>}
     {tab==='Upgrade'&&<div className="card"><h2>Your plan: {PLANS[me.plan].name}</h2>{me.plan!=='free'&&<p>Active until {new Date(me.until).toLocaleDateString()}</p>}
@@ -118,8 +136,8 @@ export default function App(){
     {tab==='Challenge'&&<Challenge api={api}/>}
     {tab==='Support'&&<div className="card"><h2>Contact support</h2><textarea aria-label="Your message" value={help} onChange={e=>setHelp(e.target.value)}/><button className="main" disabled={busy} onClick={()=>send(help)}>Send</button>
       {me.tickets.map(t=><p key={t.id}><b>#{t.id}</b> {t.message}{'\n'}{t.reply?'Reply: '+t.reply:'Waiting for a reply'}</p>)}</div>}
-    {tab==='Practice'&&(!qs.length?<div className="card">
-      <h2>Hi {me.user?.name}, what are we practising?</h2>
+    {tab==='Practice'&&(idle?<div className="card">
+      <h2>What are we practising today?</h2>
       {field('exam',EXAMS)}{field('subject',SUBJECTS)}
       <select aria-label="source" value={f.source} onChange={e=>setF({...f,source:e.target.value})}><option value="ai">New AI practice questions</option><option value="bank">Practice bank (no AI limit)</option><option value="past" disabled={!me.hasPast}>Past questions{me.hasPast?'':' (coming soon)'}</option><option value="fix">Fix my weak topics</option><option value="liked">My saved questions</option></select>
       {f.source==='past'&&<input type="number" aria-label="Year" placeholder="Year (optional)" value={f.year||''} onChange={e=>setF({...f,year:e.target.value})}/>}
@@ -132,7 +150,8 @@ export default function App(){
       <h3>Exam countdown</h3><input type="date" aria-label="Your exam date" value={date} onChange={e=>{setDate(e.target.value);try{localStorage.setItem('examDate',e.target.value)}catch{}}}/>
       {date&&<p>{Math.max(0,Math.ceil((new Date(date)-Date.now())/864e5))} days to your exam.</p>}
     </div>:<>
-      <h2>{done?`You scored ${score} of ${qs.length}`:`Time left ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`}</h2>
+      <h2 className="timer">{done?`You scored ${score} of ${qs.length}`:`Time left ${Math.floor(Math.max(0,left)/60)}:${String(Math.max(0,left)%60).padStart(2,'0')}`}</h2>
+      {!done&&!mock&&<button onClick={()=>setPaused(true)}>Pause and continue later</button>}
       {!done&&<><Calculator/><p>Keys: A to D to answer, N next, P previous, F flag.</p></>}
       {!done&&<nav aria-label="Questions">{qs.map((q,i)=><button key={q.id} className={i===cur?'on':''} onClick={()=>setCur(i)}>{i+1}{picked[i]!==undefined?' ✓':''}{flag[q.id]?' ⚑':''}</button>)}</nav>}
       {qs.map((q,i)=>(done||i===cur)&&<div className="card" key={q.id}>
@@ -143,17 +162,18 @@ export default function App(){
         <button onClick={()=>run(async()=>{const r=await api('like',{q:q.id});setLiked({...liked,[q.id]:r.liked})})}>{liked[q.id]?'Saved':'Save'}</button>{' '}<button onClick={()=>speak(q)}>Read aloud</button>{' '}{!done&&<button onClick={()=>setFlag({...flag,[q.id]:!flag[q.id]})}>{flag[q.id]?'Unflag':'Flag'}</button>}{' '}{' '}<button disabled={busy} onClick={()=>send(`Please check question ${q.id}: ${q.question}`)}>Report question</button>
       </div>)}
       {!done&&<p><button disabled={!cur} onClick={()=>setCur(cur-1)}>Previous</button> <button disabled={cur>=qs.length-1} onClick={()=>setCur(cur+1)}>Next</button></p>}
-      {done&&<p><a href={'https://wa.me/?text='+encodeURIComponent(`I scored ${score}/${qs.length} on ACADNEX. Can you beat it?`)}>Share score on WhatsApp</a></p>}
+      {done&&<div className="card act"><h2>{score===qs.length?'Perfect! 🌟':score/qs.length>=0.7?'Strong work 💪':score/qs.length>=0.5?'Good, keep going 👍':'Every miss teaches you something 📘'}</h2>{qs.length<=40&&<a className="cta" target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(`I scored ${score}/${qs.length} on ACADNEX. Beat me: ${location.origin}/?c=${qs.map(q=>q.id).join('.')}&s=${score}`)}>Challenge a friend</a>}</div>}
       {done&&score<qs.length&&<button onClick={redo}>Redo the ones I failed</button>}{' '}
       {done?<button className="main" onClick={()=>setQs([])}>New test</button>:<button className="main" onClick={submit}>Submit test</button>}
     </>)}
     {tab==='AI tutor'&&<div className="card">
       {!chat.length&&<p>Ask about any topic, for example “Explain osmosis”.</p>}
-      {chat.map((m,i)=><p key={i}><b>{m.role==='user'?'You':'Tutor'}: </b>{m.content}</p>)}
+      {chat.map((m,i)=><p key={i} className={'msg '+m.role}>{m.content}</p>)}
+      <div>{['Explain osmosis simply','Quiz me on tenses','Teach me quadratic equations'].map(x=><button key={x} disabled={busy} onClick={()=>ask(x)}>{x}</button>)}</div>
       <form onSubmit={e=>{e.preventDefault();if(text.trim()&&!busy)ask(text)}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Type your question"/><button className="main" disabled={busy}>{busy?'Thinking…':'Ask'}</button></form>
     </div>}
-    {tab==='Leaderboard'&&<div className="card"><h2>Top points in the last 30 days</h2>{me.monthly.map((l,i)=><p key={i}>{i+1}. {l.name}: <b>{l.points}</b></p>)}<h2>Top points this week</h2>{me.leaders.map((l,i)=><p key={i}>{i+1}. {l.name}: <b>{l.points}</b></p>)}</div>}
-    {tab==='Progress'&&<div className="card"><p>Practice streak: {me.streak} day(s)</p>{me.results.length>0&&<p>Recent average: <b>{Math.round(100*me.results.reduce((a,r)=>a+r.score/(r.total||1),0)/me.results.length)}%</b> over your last {me.results.length} tests</p>}<button onClick={download}>Download report</button>{' '}<a href={'https://wa.me/?text='+encodeURIComponent(`My ACADNEX week:\n${me.results.filter(r=>Date.now()-new Date(r.created_at)<6048e5).map(r=>`${r.subject}: ${r.score}/${r.total}`).join('\n')||'No tests yet'}\nNeeds work: ${me.topics.slice(0,3).map(t=>t.topic).join(', ')||'nothing recorded'}`)} target="_blank" rel="noreferrer">Send weekly report on WhatsApp</a><h2>Weakest topics</h2>{me.topics.map(t=><p key={t.subject+t.topic}>{t.subject}, {t.topic}: {t.pct}%</p>)}<h2>Weakest subjects first</h2>{me.strengths.map(s=><p key={s.subject}>{s.subject}: {s.pct}%</p>)}<h2>Your last tests</h2>{!me.results.length&&<p>Finish a test and it shows here.</p>}
+    {tab==='Leaderboard'&&<div className="card"><h2>Top points in the last 30 days</h2>{me.monthly.map((l,i)=><p key={i} className="rank"><span>{['🥇','🥈','🥉'][i]||i+1} {l.name}</span><b>{l.points}</b></p>)}<h2>Top points this week</h2>{me.leaders.map((l,i)=><p key={i} className="rank"><span>{['🥇','🥈','🥉'][i]||i+1} {l.name}</span><b>{l.points}</b></p>)}</div>}
+    {tab==='Progress'&&<div className="card"><p>Practice streak: {me.streak} day(s)</p>{me.results.length>0&&<p>Recent average: <b>{Math.round(100*me.results.reduce((a,r)=>a+r.score/(r.total||1),0)/me.results.length)}%</b> over your last {me.results.length} tests</p>}<button onClick={download}>Download report</button>{' '}<a href={'https://wa.me/?text='+encodeURIComponent(`My ACADNEX week:\n${me.results.filter(r=>Date.now()-new Date(r.created_at)<6048e5).map(r=>`${r.subject}: ${r.score}/${r.total}`).join('\n')||'No tests yet'}\nNeeds work: ${me.topics.slice(0,3).map(t=>t.topic).join(', ')||'nothing recorded'}`)} target="_blank" rel="noreferrer">Send weekly report on WhatsApp</a><h2>Weakest topics</h2>{me.topics.map(t=><p key={t.subject+t.topic}>{t.subject}, {t.topic}: {t.pct}%</p>)}<h2>Weakest subjects first</h2>{me.strengths.map(s=><div key={s.subject}>{s.subject}: {s.pct}%<div className="track"><i style={{width:s.pct+'%'}}/></div></div>)}<h2>Your last tests</h2>{!me.results.length&&<p>Finish a test and it shows here.</p>}
       {me.results.map((r,i)=><p key={i}>{r.exam} {r.subject}: <b>{r.score}/{r.total}</b> on {new Date(r.created_at).toLocaleDateString()}</p>)}</div>}
   </main>;
 }
