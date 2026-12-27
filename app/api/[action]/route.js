@@ -128,9 +128,10 @@ export async function POST(req,{params}){
       const assignments=await sql`select id,task,leader_id from assignments where leader_id=${id} or leader_id=${acct.leader_id} order by id desc limit 10`;
       const [daily]=await sql`select question,options,answer,explanation from questions where source='ai' order by md5(id::text||current_date::text) limit 1`;
       const [stat]=await sql`select coalesce(sum(score),0)::int as xp, coalesce(sum(total) filter (where (created_at at time zone 'Africa/Lagos')::date=(now() at time zone 'Africa/Lagos')::date),0)::int as today from results where user_id=${id}`;
+      const [pref]=await sql`select remind from users where id=${id}`.catch(()=>[]);
       const likes=(await sql`select question_id from likes where user_id=${id}`).map(r=>r.question_id);
       const [past]=await sql`select exists(select 1 from questions where source='past') as has`;
-      return out({xp:stat.xp,today:stat.today,likes,assignments,daily,hasPast:past.has,trialUntil:acct.trial?acct.trial_until:null,members,joinCode:acct.join_code,leader:acct.leader,leaderId:acct.leader_id,topics,verified:acct.verified,monthly,streak,materials,payments,plan:acct.plan,until:acct.plan_until,tickets,news,user,results,leaders,strengths});
+      return out({remind:!!pref?.remind,xp:stat.xp,today:stat.today,likes,assignments,daily,hasPast:past.has,trialUntil:acct.trial?acct.trial_until:null,members,joinCode:acct.join_code,leader:acct.leader,leaderId:acct.leader_id,topics,verified:acct.verified,monthly,streak,materials,payments,plan:acct.plan,until:acct.plan_until,tickets,news,user,results,leaders,strengths});
     }
     const perTen=subscriber?15:5, siteCap=Number(process.env.AI_DAILY_CAP)||500;
     const useAI=async()=>{
@@ -167,6 +168,7 @@ export async function POST(req,{params}){
     if(action==='account'){
       if(String(b.name||'').trim())await sql`update users set name=${clip(b.name)} where id=${id}`;
       await sql`update users set timetable=${clip(b.timetable,2000)}, hidden=${!!b.hidden} where id=${id}`;
+      if(typeof b.remind==='boolean')await sql`update users set remind=${b.remind} where id=${id}`;
       if(b.password){
         const [u]=await sql`select password from users where id=${id}`;
         if(String(b.password).length<8||!await bcrypt.compare(String(b.old||''),u.password))return out({error:'Check your current password. The new one needs 8+ characters.'},400);
