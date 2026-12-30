@@ -4,14 +4,14 @@ const Q={q:'Which organelle is responsible for photosynthesis?',o:['Mitochondrio
 const FEATURES=[['⏱️','Real CBT feel','Timed tests and mocks, so exam day feels familiar.'],['🤖','Your AI tutor','Stuck? Ask in English, Pidgin, Yoruba, Hausa or Igbo.'],['🔥','Daily streaks','Set goals, earn XP and collect badges.'],['⚔️','Challenge friends','Send a link and see who scores higher.'],['📈','Know your weak spots','See the topics to revise next.'],['👥','Family and school groups','Leaders can follow progress and give assignments.']];
 const price=Object.values(PLANS).filter(p=>p.price).map(p=>`${p.name} ₦${p.price.toLocaleString()} (${p.perks})`).join('\n');
 const FAQ=[['Is it free?','Yes. New accounts also get a 7-day trial with mock exams.'],['How much are the paid plans and how do I pay?',price+'\n\nLog in, open More, then Upgrade. Pay by bank transfer and upload your screenshot. Your plan starts after we confirm it.'],['Do you have real past questions?','Not yet. They are coming soon. You can practise with exam-style questions now.'],['Are you part of WAEC, NECO or JAMB?','No. ACADNEX is an independent practice platform.']];
-export default function Home({children}){
+export default function Home({children,onLogin}){
   const [pick,setPick]=useState(null);
   return <>
     <div className="intro">
-      <div className="brand"><img src="/icon.png" alt=""/>ACADNEX<a href="#join">Log in</a></div>
-      <img className="face" src="/student.jpg" alt="Smiling student holding a tablet"/>
+      <div className="brand"><img src="/logo-sm.png" alt="" width="36" height="36"/>ACADNEX<a href="#join" onClick={onLogin}>Log in</a></div>
+      <img className="face" src="/student-sm.jpg" width="130" height="130" alt="Smiling student holding a tablet"/>
       <h1>Walk into your exam like you’ve been there before.</h1>
-      <p>Practise for JAMB, WAEC, NECO and more, a few questions a day.</p>
+      <p>Practise for JAMB, WAEC, NECO and more, a few questions a day. Free to start, with a 7-day trial.</p>
       <a className="cta" href="#join">Start for free</a>
     </div>
     <section className="card try"><h2>Try one now</h2><p>{Q.q}</p>

@@ -3,6 +3,7 @@ import {useEffect,useState,useRef} from 'react';
 import {PLANS,BANK} from '../lib/plans';
 import Home from './Home';
 import Icon from './Icon';
+import {Snap,Plan,speak} from './Extras';
 import {Aggregate,TopicMap} from './Tools';
 import Challenge from './Challenge';
 const EXAMS=['JAMB','WAEC','NECO','JUPEB','NABTEB','GCE','IJMB','Post-UTME','BECE','Common Entrance','Direct Entry','Nursing Entrance','Scholarship','SAT','IELTS'];
@@ -33,6 +34,9 @@ export default function App(){
   const play=(questions,label)=>{setMock(label);setCur(0);setPicked({});setFlag({});setDone(false);setLeft(questions.length*60);setQs(questions);window.scrollTo(0,0)};
   const accept=()=>run(async()=>{const {questions}=await api('quiz',{source:'link',ids:duel.ids});if(!questions.length)throw new Error('This challenge is no longer available.');play(questions,false);setRival({...duel,key:questions.map(q=>q.id).sort().join()});setF({...f,source:'bank'});localStorage.removeItem('duel');setDuel(null)});
   const idle=!qs.length||paused;
+  const [lite,setLite]=useState(false);
+  useEffect(()=>{try{setLite(!!localStorage.getItem('lite'));const r=new URLSearchParams(location.search).get('ref');if(r)localStorage.setItem('ref',r)}catch{}},[]);
+  useEffect(()=>{if(lite)document.documentElement.dataset.lite='1';else delete document.documentElement.dataset.lite},[lite]);
   const [menu,setMenu]=useState(false),[view,setView]=useState('today');
   const VIEWS=[['today','Today'],['start','Practise'],['grow','My growth']],touch=useRef(null);
   const go=t=>{setTab(t);setMenu(false);setMsg('');window.scrollTo(0,0)};
@@ -96,10 +100,10 @@ export default function App(){
   const ask=q=>run(async()=>{const next=[...chat,{role:'user',content:q}];setChat(next);setText('');setTab('AI tutor');let reply;try{({reply}=await api('tutor',{messages:next}))}catch(e){setChat(chat);setText(q);throw e}setChat([...next,{role:'assistant',content:reply}])});
   const field=(k,list)=><select aria-label={k} value={f[k]} onChange={e=>setF({...f,[k]:e.target.value})}>{list.map(x=><option key={x}>{x}</option>)}</select>;
 
-  if(!ready)return <main className="splash"><img src="/icon.png" alt=""/><p>Getting your study space ready…</p></main>;
   if(!me)return <main className="landing">
-    <Home>
-    <form id="join" className="card" onSubmit={e=>{e.preventDefault();run(async()=>{await api(forgot?'reset':isNew?'register':'login',{...auth,code});await load()})}}>
+    {!ready&&<div className="splash over"><img src="/logo-sm.png" alt=""/></div>}
+    <Home onLogin={()=>setNew(false)}>
+    <form id="join" className="card" onSubmit={e=>{e.preventDefault();run(async()=>{await api(forgot?'reset':isNew?'register':'login',{...auth,code,ref:localStorage.getItem('ref')});await load()})}}>
       {!forgot&&process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID&&<p><a className="cta" href="/api/google">Continue with Google</a></p>}
       <h2>{forgot?'Reset your password':isNew?'Create your free account':'Welcome back 👋'}</h2>
       {!forgot&&<div className="seg">{[[true,'Sign up'],[false,'Log in']].map(([v,t])=><button type="button" key={t} aria-pressed={isNew===v} onClick={()=>{setNew(v);setMsg('')}}>{t}</button>)}</div>}
@@ -114,7 +118,7 @@ export default function App(){
     </form></Home></main>;
 
   return <main data-view={view} onTouchStart={swipeStart} onTouchEnd={swipeEnd} className={tab==='Practice'&&!idle&&!done?'exam':tab==='Practice'&&idle?'home':''}>
-    <header className="top"><button className="burger" aria-label="Open menu" aria-expanded={menu} onClick={()=>setMenu(true)}><Icon n="More"/></button><img src="/icon.png" alt="ACADNEX"/><span className="streak">🔥 {me.streak} day streak</span><button aria-label="Switch light or dark" onClick={flipTheme}>◐</button></header>
+    <header className="top"><button className="burger" aria-label="Open menu" aria-expanded={menu} onClick={()=>setMenu(true)}><Icon n="More"/></button><img src="/logo-sm.png" alt="ACADNEX"/><span className="streak">🔥 {me.streak} day streak</span><button aria-label="Switch light or dark" onClick={flipTheme}>◐</button></header>
     {menu&&<div className="shade" onClick={()=>setMenu(false)}/>}
     <aside className={menu?'side open':'side'}><b>ACADNEX</b>{['Practice','AI tutor','Progress','Leaderboard','Challenge','Study','Notes','Group','Upgrade','Account','Support'].map(t=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>go(t)}><Icon n={t}/>{t==='Practice'?'Home':t}</button>)}
       <button onClick={()=>run(async()=>{await api('logout');['attempt','pending','me','pack','missed','duel'].forEach(k=>localStorage.removeItem(k));location.reload()})}><Icon n="Out"/>Log out</button></aside>
@@ -130,6 +134,7 @@ export default function App(){
     {tab==='Practice'&&idle&&<div className="card hello today"><h2>Welcome back, {me.user?.name?.split(' ')[0]} 👋</h2><div className="stats"><span><b>{me.streak}</b>day streak</span><span><b>{me.results.length}</b>recent tests</span><span><b>{me.results.length?Math.round(100*me.results.reduce((n,r)=>n+r.score/(r.total||1),0)/me.results.length)+'%':'–'}</b>average</span></div><small>{PLANS[me.plan].name} plan</small>
 </div>}
     {tab==='Practice'&&idle&&<>
+      <Plan me={me} target={target}/>
       <button className="main today big" onClick={()=>setView('start')}>Start practising →</button>
       {qs.length>0&&<div className="card act"><b>Continue where you stopped</b><p>{Object.keys(picked).length} of {qs.length} answered</p><button className="main" onClick={()=>setPaused(false)}>Continue test</button></div>}
       {duel&&<div className="card act"><b>⚔️ A friend challenged you</b><p>They scored {duel.score} of {duel.ids.length}. Can you beat it?</p><button className="main" disabled={busy} onClick={accept}>Accept challenge</button></div>}
@@ -166,6 +171,9 @@ export default function App(){
       <input aria-label="Name" value={profile.name} onChange={edit('name')}/>
       <textarea aria-label="Study timetable" rows="6" placeholder="My timetable, e.g. Monday 5pm: Physics" value={profile.timetable} onChange={edit('timetable')}/>
       <label><input type="checkbox" style={{width:'auto'}} checked={profile.hidden} onChange={e=>setAcc({...acc,hidden:e.target.checked})}/> Hide me from the leaderboard</label>
+      <label><input type="checkbox" checked={lite} onChange={e=>{setLite(e.target.checked);try{localStorage.setItem('lite',e.target.checked?'1':'')}catch{}}}/> Data saver: smaller photo uploads, no animations</label>
+      <p>Invite a friend. When they verify their email and finish a test, you both get 2 extra AI requests a day (up to 10).</p>
+      <a className="cta" target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(`Practise for your exam with me on ACADNEX: https://acadnex-indol.vercel.app/?ref=${me.ref}`)}>Invite a friend</a>
       <input aria-label="Your school" maxLength="40" placeholder="Your school’s full name" value={acc.school??me.school??''} onChange={e=>setAcc({...acc,school:e.target.value})}/>
       <label><input type="checkbox" checked={acc.remind??!!me.remind} onChange={e=>setAcc({...acc,remind:e.target.checked})}/> Email me a reminder when I haven’t practised today</label>
       <input type="password" placeholder="Current password" onChange={edit('old')}/><input type="password" placeholder="New password (leave empty to keep)" onChange={edit('password')}/>
@@ -216,7 +224,7 @@ export default function App(){
         <p><b>{i+1}. {q.question}</b></p>
         {q.options.map((o,j)=><button key={j} disabled={shown(i)} className={'opt '+(picked[i]===j?'picked ':'')+(shown(i)?(j===q.answer?'right':picked[i]===j?'wrong':''):'')} onClick={()=>setPicked({...picked,[i]:j})}><i>{'ABCD'[j]}</i>{o}</button>)}
         {shown(i)&&picked[i]!==undefined&&picked[i]!==q.answer&&<button className="main" disabled={busy} onClick={()=>ask(`Explain in ${lang} why my answer is wrong and why the marked one is right. Question: ${q.question} I chose: ${q.options[picked[i]]}. Marked answer: ${q.options[q.answer]}`)}>Why did I get it wrong?</button>}
-        {shown(i)&&<><p>{q.explanation}</p><button disabled={busy} onClick={()=>ask(`Explain in ${lang} this: ${q.question} Options: ${q.options.join('; ')}. Marked answer: ${q.options[q.answer]}`)}>Ask the tutor</button>{' '}<select aria-label="Explanation language" style={{width:'auto'}} value={lang} onChange={e=>setLang(e.target.value)}>{['English','Pidgin','Yoruba','Hausa','Igbo'].map(x=><option key={x}>{x}</option>)}</select>{' '}</>}
+        {shown(i)&&<><p>{q.explanation}</p>{q.explanation&&<button onClick={()=>speak(q.explanation)}>🔊 Listen / stop</button>}<button disabled={busy} onClick={()=>ask(`Explain in ${lang} this: ${q.question} Options: ${q.options.join('; ')}. Marked answer: ${q.options[q.answer]}`)}>Ask the tutor</button>{' '}<select aria-label="Explanation language" style={{width:'auto'}} value={lang} onChange={e=>setLang(e.target.value)}>{['English','Pidgin','Yoruba','Hausa','Igbo'].map(x=><option key={x}>{x}</option>)}</select>{' '}</>}
         <button onClick={()=>run(async()=>{const r=await api('like',{q:q.id});setLiked({...liked,[q.id]:r.liked})})}>{liked[q.id]?'Saved':'Save'}</button>{' '}<button onClick={()=>speak(q)}>Read aloud</button>{' '}{!done&&<button onClick={()=>setFlag({...flag,[q.id]:!flag[q.id]})}>{flag[q.id]?'Unflag':'Flag'}</button>}{' '}{' '}<button disabled={busy} onClick={()=>send(`Please check question ${q.id}: ${q.question}`)}>Report question</button>
       </div>)}
       {!done&&<div className="dock"><button disabled={!cur} onClick={()=>setCur(cur-1)}>Previous</button><button className="main" onClick={()=>setSure(true)}>Submit</button><button disabled={cur>=qs.length-1} onClick={()=>setCur(cur+1)}>Next</button></div>}
@@ -228,9 +236,10 @@ export default function App(){
       {done&&score<qs.length&&<button onClick={redo}>Redo the ones I failed</button>}{' '}
       {done&&<button className="main" onClick={()=>setQs([])}>New test</button>}
     </>)}
+    {tab==='AI tutor'&&<Snap api={api}/>}
     {tab==='AI tutor'&&<div className="card">
       {!chat.length&&<p>Ask about any topic, for example “Explain osmosis”.</p>}
-      {chat.map((m,i)=><p key={i} className={'msg '+m.role}>{m.content}</p>)}
+      {chat.map((m,i)=><p key={i} className={'msg '+m.role}>{m.content}{m.role==='assistant'&&<button aria-label="Listen or stop" onClick={()=>speak(m.content)}>🔊</button>}</p>)}
       <div>{['Explain osmosis simply','Quiz me on tenses','Teach me quadratic equations'].map(x=><button key={x} disabled={busy} onClick={()=>ask(x)}>{x}</button>)}</div>
       <form onSubmit={e=>{e.preventDefault();if(text.trim()&&!busy)ask(text)}}><input value={text} onChange={e=>setText(e.target.value)} placeholder="Type your question"/><button className="main" disabled={busy}>{busy?'Thinking…':'Ask'}</button></form>
     </div>}

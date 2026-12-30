@@ -41,3 +41,9 @@ nav{display:flex;gap:8px;overflow-x:auto;padding:4px}nav button{flex:none;min-wi
 .grid{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}.grid .card{flex:0 0 72%;scroll-snap-align:start;margin:0}.feat i{font-size:30px;font-style:normal;display:block}
 footer{max-width:640px;margin:auto;padding:20px;text-align:center;font-size:14px}.chat{display:inline-block;margin:6px;padding:11px 18px;border-radius:14px;color:#fff;font-weight:600;text-decoration:none}.wa{background:#0b7a4b}.tg{background:#2f6bff}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.confetti{display:none}}
+:root[data-lite] *{animation:none!important;transition:none!important}
+html,body{overflow-x:clip}main,.grid,footer{min-width:0;max-width:min(640px,100%)}
+p:has(>a[href="/privacy"]){display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px;white-space:normal}
+p:has(>a[href="/privacy"]) a,.brand a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;margin:0 0 0 0}.brand a{margin-left:auto}
+.see{display:flex;align-items:center;min-height:44px;gap:6px}.see input{width:18px;height:18px}
+.splash.over{display:none;position:fixed;inset:0;z-index:40;background:var(--bg)}:root[data-in] .splash.over{display:block}
