@@ -25,6 +25,7 @@ export async function POST(req,{params}){
       await sql`insert into attempts(email) values(${ip})`;
       const [u]=await sql`insert into users(username,name,email,password) values(${un},${clip(b.name)},${email},${await bcrypt.hash(pw,10)}) on conflict do nothing returning id`;
       if(!u)return out({error:'That username or email is taken.'},400);
+      if(Number(b.ref)>0)await sql`update users set referred_by=${Math.trunc(Number(b.ref))} where id=${u.id}`.catch(()=>{});
       await setSession(u.id);return out({ok:1});
     }
     if(action==='login'){
@@ -66,7 +67,8 @@ export async function POST(req,{params}){
     if(!id)return out({error:'Please log in.'},401);
     const [acct]=await sql`select case when u.plan_until>now() then u.plan else 'free' end as plan, u.plan_until, u.verified, u.email, u.join_code, u.leader_id, u.trial_until, coalesce(u.trial_until>now(),false) as trial, l.name as leader, case when l.plan_until>now() then l.plan end as gplan from users u left join users l on l.id=u.leader_id where u.id=${id}`;
     const group=PLANS[acct.gplan]?.seats?PLANS[acct.gplan]:null;
-    const quota=Math.max((PLANS[acct.plan]||PLANS.free).ai, group?.memberAi||0, acct.trial?10:0), subscriber=acct.plan!=='free'||!!group, paid=subscriber||acct.trial, seats=PLANS[acct.plan]?.seats;
+    const [bonus]=await sql`select (select count(*) from users f where f.referred_by=${id} and f.verified and exists(select 1 from results r where r.user_id=f.id))::int + (select count(*) from users me where me.id=${id} and me.referred_by is not null and me.verified and exists(select 1 from results r where r.user_id=me.id))::int as n`.catch(()=>[]);
+    const quota=Math.min(10,2*(bonus?.n||0))+Math.max((PLANS[acct.plan]||PLANS.free).ai, group?.memberAi||0, acct.trial?10:0), subscriber=acct.plan!=='free'||!!group, paid=subscriber||acct.trial, seats=PLANS[acct.plan]?.seats;
     if(action==='group'){
       if(b.do==='code'&&seats)await sql`update users set join_code=${randomBytes(4).toString('hex')} where id=${id}`;
       if(b.do==='join'){
@@ -133,7 +135,7 @@ export async function POST(req,{params}){
       const schools=await sql`select u.school as name, sum(r.score)::int as points from (select user_id,least(sum(score),100) as score from results where created_at>=(date_trunc('week',now() at time zone 'Africa/Lagos') at time zone 'Africa/Lagos') group by user_id,(created_at at time zone 'Africa/Lagos')::date) r join users u on u.id=r.user_id where u.school<>'' group by u.school having count(distinct u.id)>=3 order by points desc limit 10`.catch(()=>[]);
       const likes=(await sql`select question_id from likes where user_id=${id}`).map(r=>r.question_id);
       const [past]=await sql`select exists(select 1 from questions where source='past') as has`;
-      return out({school:sch?.school||'',schools,remind:!!pref?.remind,xp:stat.xp,today:stat.today,likes,assignments,daily,hasPast:past.has,trialUntil:acct.trial?acct.trial_until:null,members,joinCode:acct.join_code,leader:acct.leader,leaderId:acct.leader_id,topics,verified:acct.verified,monthly,streak,materials,payments,plan:acct.plan,until:acct.plan_until,tickets,news,user,results,leaders,strengths});
+      return out({ref:id,school:sch?.school||'',schools,remind:!!pref?.remind,xp:stat.xp,today:stat.today,likes,assignments,daily,hasPast:past.has,trialUntil:acct.trial?acct.trial_until:null,members,joinCode:acct.join_code,leader:acct.leader,leaderId:acct.leader_id,topics,verified:acct.verified,monthly,streak,materials,payments,plan:acct.plan,until:acct.plan_until,tickets,news,user,results,leaders,strengths});
     }
     const perTen=subscriber?15:5, siteCap=Number(process.env.AI_DAILY_CAP)||500;
     const useAI=async()=>{
@@ -208,6 +210,16 @@ export async function POST(req,{params}){
       await sql`insert into results(user_id,exam,subject,score,total) values(${id},${clip(b.exam,10)},${clip(b.subject,40)},${score},${rows.length})`;
       for(const t of Object.values(topics))await sql`insert into topic_results values(${id},${t.subject},${t.topic},${t.score},${t.total})`;
       return out({ok:1});
+    }
+    if(action==='snap'){
+      if(!acct.verified)return out({error:'Verify your email to use AI. See the Account tab.'},403);
+      const image=String(b.image||'');
+      if(!image.startsWith('data:image/jpeg;base64,')||image.length>2500000)return out({error:'Use a smaller, clear photo.'},400);
+      if(!await useAI())return limit();
+      const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:`Bearer ${process.env.GROQ_API_KEY}`,'Content-Type':'application/json'},
+        body:JSON.stringify({model:process.env.GROQ_VISION_MODEL||'qwen/qwen3.8-27b',max_completion_tokens:3000,messages:[{role:'user',content:[{type:'text',text:'You tutor Nigerian exam students. Solve only the school question in this photo, step by step in simple English. If it is unclear or not a school question, say so. Do not identify people.'},{type:'image_url',image_url:{url:image}}]}]})});
+      if(!r.ok){console.error(await r.text());return out({error:'Could not read the photo. Try again.'},502)}
+      return out({reply:(await r.json()).choices[0].message.content.replace(/<think>[\s\S]*?<\/think>/g,'').trim()});
     }
     if(action==='tutor'){
       if(!acct.verified)return out({error:'Verify your email to use AI. See the Account tab.'},403);
