@@ -34,6 +34,7 @@ export default function App(){
   const play=(questions,label)=>{setMock(label);setCur(0);setPicked({});setFlag({});setDone(false);setLeft(questions.length*60);setQs(questions);window.scrollTo(0,0)};
   const accept=()=>run(async()=>{const {questions}=await api('quiz',{source:'link',ids:duel.ids});if(!questions.length)throw new Error('This challenge is no longer available.');play(questions,false);setRival({...duel,key:questions.map(q=>q.id).sort().join()});setF({...f,source:'bank'});localStorage.removeItem('duel');setDuel(null)});
   const idle=!qs.length||paused;
+  const due=missed.filter(q=>!q.due||q.due<=Date.now());
   const [lite,setLite]=useState(false);
   useEffect(()=>{try{setLite(!!localStorage.getItem('lite'));const r=new URLSearchParams(location.search).get('ref');if(r)localStorage.setItem('ref',r)}catch{}},[]);
   useEffect(()=>{if(lite)document.documentElement.dataset.lite='1';else delete document.documentElement.dataset.lite},[lite]);
@@ -86,7 +87,9 @@ export default function App(){
     window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)});
   const shrink=async file=>{try{const img=await createImageBitmap(file),s=Math.min(1,1200/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);setProof(c.toDataURL('image/jpeg',0.7))}catch{setProof('');setMsg('That image could not be read. Use a screenshot.')}};
   const submit=()=>run(async()=>{setDone(true);const body={...f,subject:mock?mock:f.source==='liked'?'Liked questions':f.source==='fix'?'Weak topics':f.subject,score,total:qs.length,topics:topics(),answers:qs.map((q,i)=>[q.id,picked[i]??-1])};
-    const ids=new Set(qs.map(q=>q.id));keep([...qs.filter((q,i)=>picked[i]!==q.answer),...missed.filter(q=>!ids.has(q.id))].slice(0,40));
+    const day=86400000,old=new Map(missed.map(q=>[q.id,q])),ids=new Set(qs.map(q=>q.id)),again=[];
+    qs.forEach((q,i)=>{const was=old.get(q.id);if(picked[i]!==q.answer)again.push({...q,box:0,due:Date.now()+day});else if(was){const box=(was.box||0)+1;if(box<3)again.push({...was,box,due:Date.now()+day*[1,3,7][box]})}});
+    keep([...again,...missed.filter(q=>!ids.has(q.id))].slice(0,60));
     try{await api('result',body);await load()}catch{try{localStorage.setItem('pending',JSON.stringify([...[].concat(JSON.parse(localStorage.getItem('pending'))||[]),body]));setMsg('Saved on this device. It will upload when you are back online.')}catch{setMsg('Your score could not be saved.')}}});
   const sending=useRef(false);
   useEffect(()=>{const flush=async()=>{if(!me||sending.current)return;sending.current=true;try{let list=[].concat(JSON.parse(localStorage.getItem('pending'))||[]);
@@ -149,9 +152,9 @@ export default function App(){
         <div className="track"><i style={{width:Math.min(100,100*avg/target)+'%'}}/></div>
         <p>{!me.results.length?'Take one test to see where you stand.':avg>=target?`You’re averaging ${avg}%. Target reached! Raise it? 🚀`:`You’re averaging ${avg}%, ${target-avg} points to go.`}</p>
         {weak&&<button onClick={()=>{setF({...f,subject:weak,source:'bank',topic:''});setMsg(`${weak} selected. Scroll down and tap Start test.`)}}>Practise {weak}, your weakest</button>}</div>})()}
-      <div className="card grow"><b>📴 Offline practice</b><p>{pack.length?`${pack.length} questions saved on this phone.`:'Save questions now and practise without data.'}</p>
+      <div className="card grow"><b>Offline practice</b><p>{pack.length?`${pack.length} questions saved on this phone.`:'Save questions now and practise without data.'}</p>
         <button disabled={busy} onClick={savePack}>Save {f.subject}</button> {pack.length>0&&<button className="main" onClick={()=>{play([...pack].sort(()=>Math.random()-0.5).slice(0,10),false);setF({...f,source:'bank',subject:'Offline pack'})}}>Practise offline</button>}</div>
-      {missed.length>0&&<div className="card act"><b>Revise what you missed</b><p>{missed.length} questions waiting.</p><button onClick={()=>{play(missed.slice(0,10),false);setF({...f,source:'bank'})}}>Revise now</button></div>}
+      {missed.length>0&&<div className="card act today"><b>Smart revision</b><p>{due.length} due today, {missed.length} in your revision list. They return after 1, 3 and 7 days.</p><button disabled={!due.length} onClick={()=>{play(due.slice(0,10),false);setF({...f,source:'bank'})}}>Revise now</button></div>}
     </>}
     {tab==='Practice'&&idle&&me.daily&&<details className="card today"><summary>Question of the day: {me.daily.question}</summary><p>{me.daily.options.map((o,j)=>'ABCD'[j]+'. '+o).join('\n')}</p><details><summary>Show answer</summary><p>{'ABCD'[me.daily.answer]}. {me.daily.explanation}</p></details></details>}
     {tab==='Practice'&&idle&&me.assignments.filter(a=>a.leader_id!==me.user.id).map(a=><p key={a.id} className="card">Assignment: {a.task}</p>)}
@@ -224,6 +227,7 @@ export default function App(){
         <small>{mock?q.subject+': ':''}{q.checked?'Checked by ACADNEX':q.source==='ai'?'AI practice question, check with your textbook':`${q.exam} ${q.year||''} past question`/* uploaded by admin */}</small>
         {done&&times[i]>0&&<small> · {times[i]} seconds</small>}
         <p><b>{i+1}. {q.question}</b></p>
+        {shown(i)&&<p><small><a target="_blank" rel="noreferrer" href={'https://wa.me/2348083878507?text='+encodeURIComponent(`Please check question #${q.id}: ${q.question}`)}>Report this question</a></small></p>}
         {q.options.map((o,j)=><button key={j} disabled={shown(i)} className={'opt '+(picked[i]===j?'picked ':'')+(shown(i)?(j===q.answer?'right':picked[i]===j?'wrong':''):'')} onClick={()=>setPicked({...picked,[i]:j})}><i>{'ABCD'[j]}</i>{o}</button>)}
         {shown(i)&&picked[i]!==undefined&&picked[i]!==q.answer&&<button className="main" disabled={busy} onClick={()=>ask(`Explain in ${lang} why my answer is wrong and why the marked one is right. Question: ${q.question} I chose: ${q.options[picked[i]]}. Marked answer: ${q.options[q.answer]}`)}>Why did I get it wrong?</button>}
         {shown(i)&&<><p>{q.explanation}</p>{q.explanation&&<button onClick={()=>speak(q.explanation)}>🔊 Listen / stop</button>}<button disabled={busy} onClick={()=>ask(`Explain in ${lang} this: ${q.question} Options: ${q.options.join('; ')}. Marked answer: ${q.options[q.answer]}`)}>Ask the tutor</button>{' '}<select aria-label="Explanation language" style={{width:'auto'}} value={lang} onChange={e=>setLang(e.target.value)}>{['English','Pidgin','Yoruba','Hausa','Igbo'].map(x=><option key={x}>{x}</option>)}</select>{' '}</>}

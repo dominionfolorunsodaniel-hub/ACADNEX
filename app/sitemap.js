@@ -1,1 +1,1 @@
-export default function sitemap(){return ['','/about','/privacy','/terms','/cookies','/refunds','/disclaimer','/copyright'].map(p=>({url:'https://acadnex-indol.vercel.app'+p}))}
+export default function sitemap(){return ['','/about','/privacy','/terms','/cookies','/refunds','/disclaimer','/copyright','/exam/jamb','/exam/waec','/exam/neco'].map(p=>({url:'https://acadnex-indol.vercel.app'+p}))}

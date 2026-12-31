@@ -21,5 +21,6 @@ export default function Home({children,onLogin}){
       <p aria-live="polite">{pick===null?'Tap your answer.':pick===Q.a?'Correct! 🎉 Create your account to keep going.':'Not quite, it’s the chloroplast. Now you know. 💪'}</p>{pick!==null&&<a className="cta" href="#join">Create your free account →</a>}</section>
     {children}
     <h2>Why students come back</h2><div className="grid">{FEATURES.map(([i,t,d])=><div className="card feat" key={t}><i>{i}</i><h3>{t}</h3><p>{d}</p></div>)}</div>
+    <p><a href="/exam/jamb">JAMB practice</a> · <a href="/exam/waec">WAEC practice</a> · <a href="/exam/neco">NECO practice</a></p>
     <h2 id="faq">Questions people ask</h2>{FAQ.map(([q,a])=><details className="card" key={q}><summary>{q}</summary><p>{a}</p></details>)}
   </>}

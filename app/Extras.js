@@ -5,7 +5,7 @@ export function Snap({api}){
   const [busy,setBusy]=useState(false),[reply,setReply]=useState('');
   const send=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;setBusy(true);setReply('');
     try{const lite=document.documentElement.dataset.lite;const d=await api('snap',{image:await shrink(file,lite?900:1280,lite?0.55:0.75)});setReply(d.reply)}catch(x){setReply(x.message)}setBusy(false)};
-  return <div className="card"><h2>📷 Snap a question</h2><p>Take a clear photo of one question. Don’t include faces or private details.</p>
+  return <div className="card"><h2>Snap a question</h2><p>Take a clear photo of one question. Don’t include faces or private details.</p>
     <input type="file" accept="image/*" aria-label="Photo of a question" disabled={busy} onChange={send}/>
     {busy&&<p>Reading your photo…</p>}{reply&&<><p aria-live="polite">{reply}</p><button onClick={()=>speak(reply)}>🔊 Listen / stop</button></>}</div>}
 export function Plan({me,target}){
