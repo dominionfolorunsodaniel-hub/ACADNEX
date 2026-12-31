@@ -107,13 +107,15 @@ export default function App(){
       {!forgot&&process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID&&<p><a className="cta" href="/api/google">Continue with Google</a></p>}
       <h2>{forgot?'Reset your password':isNew?'Create your free account':'Welcome back 👋'}</h2>
       {!forgot&&<div className="seg">{[[true,'Sign up'],[false,'Log in']].map(([v,t])=><button type="button" key={t} aria-pressed={isNew===v} onClick={()=>{setNew(v);setMsg('')}}>{t}</button>)}</div>}
-      {(forgot?['username','password']:isNew?['name','username','email','password']:['username','password']).map(k=><input key={k} required placeholder={k[0].toUpperCase()+k.slice(1)} type={k==='email'?'email':k==='password'&&!see?'password':'text'} autoCapitalize={k==='name'?'words':'none'} aria-label={k} value={auth[k]||''} onChange={e=>setAuth({...auth,[k]:e.target.value})}/>)}
+      {(forgot?['username','password']:isNew?['name','username','email','password']:['username','password']).map(k=><input key={k} required placeholder={k[0].toUpperCase()+k.slice(1)} type={k==='email'?'email':k==='password'&&!see?'password':'text'} id={'f-'+k} name={k} autoComplete={k==='password'?(isNew||forgot?'new-password':'current-password'):k} autoCapitalize={k==='name'?'words':'none'} aria-label={k} value={auth[k]||''} onChange={e=>setAuth({...auth,[k]:e.target.value})}/>)}
+      {(isNew||forgot)&&<small>Password: at least 8 characters.</small>}
       <label className="see"><input type="checkbox" checked={see} onChange={e=>setSee(e.target.checked)}/> Show password</label>
       {forgot&&<><p>Enter your username, tap Send code, check your email (and spam), then type the code and a new password.</p>
       <button type="button" disabled={busy} onClick={()=>run(async()=>{await api('send-code',{username:auth.username});setMsg('If that account exists, a code is on its way.')})}>Send code</button>
       <input required inputMode="numeric" placeholder="6-digit code" value={code} onChange={e=>setCode(e.target.value)}/></>}
       <button className="main" disabled={busy}>{busy?'Please wait…':forgot?'Change password':isNew?'Create account':'Log in'}</button>{' '}
       <button type="button" onClick={()=>{setForgot(!forgot);setNew(false)}}>{forgot?'Back to log in':'Forgot password?'}</button>{' '}
+      {isNew&&!forgot&&<p><small>By creating an account you agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</small></p>}
       <p role="alert">{msg}</p><p>{['about','privacy','terms','cookies','refunds','disclaimer','copyright'].map(x=><a key={x} href={'/'+x} style={{marginRight:10}}>{x}</a>)}<br/>ACADNEX is independent and not affiliated with WAEC, NECO, JAMB or any examination body.</p>
     </form></Home></main>;
 

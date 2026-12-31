@@ -1,0 +1,1 @@
+export default function NotFound(){return <main style={{textAlign:'center'}}><img src="/logo-sm.png" alt="ACADNEX"/><h1>This page doesn’t exist</h1><a className="cta" href="/">Back to ACADNEX</a></main>}

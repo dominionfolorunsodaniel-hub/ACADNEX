@@ -1,5 +1,5 @@
 import './globals.css';
-export const metadata={title:'ACADNEX: Prepare Smarter. Achieve More.',description:'Exam practice, mocks and an AI study assistant.',
+export const metadata={title:'ACADNEX: JAMB, WAEC & NECO Practice + AI Tutor',description:'Practise for JAMB, WAEC and NECO with timed CBT mocks, daily streaks and an AI tutor. Free to start.',
   metadataBase:new URL('https://acadnex-indol.vercel.app'),alternates:{canonical:'./'},
   icons:{icon:'/favicon.ico',apple:'/apple-icon.png'},
   openGraph:{title:'ACADNEX: Prepare Smarter. Achieve More.',description:'Practise for JAMB, WAEC, NECO and more.',siteName:'ACADNEX',type:'website',images:[{url:'/og.png',width:1200,height:630}]},
